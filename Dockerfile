@@ -19,6 +19,7 @@ RUN uv sync --frozen --no-dev --no-editable && rm -rf /root/.cache
 RUN useradd --create-home --uid 10001 instacad && mkdir -p /work/.tmp && chown -R instacad:instacad /work
 USER instacad
 WORKDIR /work
-ENV PATH=/opt/venv/bin:$PATH TMPDIR=/work/.tmp PYTHONUNBUFFERED=1
+# Every runtime write stays in /work: temp files, and caches such as ezdxf's font cache (found by docker diff).
+ENV PATH=/opt/venv/bin:$PATH TMPDIR=/work/.tmp HOME=/work XDG_CACHE_HOME=/work/.cache PYTHONUNBUFFERED=1
 
 CMD ["instacad-mcp"]
