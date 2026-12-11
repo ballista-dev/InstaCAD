@@ -96,3 +96,24 @@ def test_r3a_server_json_matches_package_and_readme():
     assert pkg["registryType"] == "pypi" and pkg["identifier"] == "instacad" and pkg["version"] == version
     assert pkg["runtimeHint"] == "uvx" and pkg["transport"] == {"type": "stdio"}
     assert {"type": "named", "name": "--python", "value": "3.12"}.items() <= pkg["runtimeArguments"][0].items()
+
+
+def test_050_r3a_glama_json():
+    data = json.loads((REPO / "glama.json").read_text(encoding="utf-8"))
+    assert data == {"$schema": "https://glama.ai/mcp/schemas/server.json", "maintainers": ["ballista-dev"]}
+
+
+def test_050_smoke_tool_set_matches_the_session_test():
+    """The Docker smoke reads the exact tool set from tests/test_mcp_session.py; the parse must find all of it."""
+    spec = importlib.util.spec_from_file_location("smoke_docker_050", REPO / "scripts" / "smoke_docker.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    tools = mod.expected_tools()
+    assert len(tools) == 23 and {"run_model", "get_selection", "check_interference"} <= tools
+
+
+def test_050_r2_dockerignore_allows_only_install_inputs():
+    lines = [ln for ln in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
+    assert lines[0] == "*"
+    assert {ln[1:] for ln in lines if ln.startswith("!")} == {"pyproject.toml", "uv.lock", "README.md", "LICENSE",
+                                                              "instacad/"}

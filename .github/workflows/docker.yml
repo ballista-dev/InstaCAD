@@ -1,0 +1,46 @@
+# Spec 050 R4: build the Docker image (what Glama builds) and run the offline smoke check against it.
+name: docker
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase1_timeout:
+        description: "Seconds for initialize (0 forces the phase-1 failure path, acceptance R4.b)"
+        required: false
+        default: "120"
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - glama.json
+      - pyproject.toml
+      - uv.lock
+      - "instacad/**"
+      - examples/box_lid.py
+      - scripts/smoke_docker.py
+      - tests/test_mcp_session.py
+      - .github/workflows/docker.yml
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (linux/amd64)
+        run: docker build --platform linux/amd64 -t instacad-smoke .
+      - uses: astral-sh/setup-uv@v6
+      - name: Smoke check
+        env:
+          PHASE1_TIMEOUT: ${{ inputs.phase1_timeout || '120' }}
+        run: |
+          uv venv --python 3.12 /tmp/smoke
+          uv pip install --python /tmp/smoke/bin/python "mcp==2.3.0"
+          /tmp/smoke/bin/python scripts/smoke_docker.py instacad-smoke --phase1-timeout "$PHASE1_TIMEOUT"
+      - name: No container left behind
+        if: always()
+        run: test -z "$(docker ps -aq --filter name=instacad-smoke-)"

@@ -10,6 +10,7 @@ part of a project website.
 | unit | `uv run pytest -q` | 444 passed, 0 failed (17 min) | 2026-10-26, `docs/ledger/2026-10-25-session1.md` |
 | e2e | `npx playwright test` | 95 passed (10.5 min), Chromium | 2026-10-26, `docs/ledger/2026-10-25-session1.md` |
 | docs shots | `npx playwright test -c playwright.shots.config.ts` | 19 passed (1.4 min), twice, no file changed | 2026-10-26, `docs/ledger/2026-10-25-session1.md` |
+| docker (spec 050) | GitHub Actions `docker` workflow: builds the `Dockerfile`, then `scripts/smoke_docker.py` runs it offline (discovery calls, a `run_model` build, temp dir, `docker diff`). The image is for Glama's checks, not a user install route | see the workflow runs | — |
 | harness | The plugin in a real Claude Code and Codex session | Specs 001, 009, 010 verified | `docs/specs/README.md` |
 
 Update this table after each full run. Copy the numbers from the ledger. Do not round them.

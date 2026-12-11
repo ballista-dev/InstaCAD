@@ -1,0 +1,8 @@
+# Spec 050 R2: deny everything, then allow only the install inputs the Dockerfile copies.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!instacad/
+instacad/**/__pycache__
