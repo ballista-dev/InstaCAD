@@ -1,6 +1,6 @@
 # 050: Docker image for Glama's checks
 
-**Status:** Approved 2026-12-11 (owner: "Approve, build it"); Codex critique before approval, 7 findings folded in · **Owner request:** 2026-12-11 ("Yes, start the spec", after InstaCAD was
+**Status:** Verified (CI) 2026-12-11: the `docker` workflow passes all four phases on linux/amd64 (23 tools; `run_model` box + lid; temp dir `/work/.tmp` as uid 10001; `docker diff` 10 changes, all under `/work`); a `phase1_timeout=0` run fails in phase 1 and leaves no container. Found by building: `libgl1` (OCP needs `libGL.so.1`) and an ezdxf font cache in `~/.cache` (now under `/work`). Codex critique (7 findings) and code review (8 findings) addressed. Open: R6 (owner, Glama Deploy) · Approved 2026-12-11 (owner: "Approve, build it") · **Owner request:** 2026-12-11 ("Yes, start the spec", after InstaCAD was
 submitted to Glama) · **Gates needed:** G-push (owner OK for the ballista-dev repo, 2026-12-11).
 **Related:** 032 (package, release), plan row 033 (macOS and Linux: this is the first Linux run), plan row 034 (CI).
 
