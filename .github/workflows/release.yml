@@ -1,0 +1,63 @@
+# Spec 032 R4: publish one release to PyPI. Started by hand only (Actions > release > Run workflow): a tag push
+# alone never uploads. One-time owner setup: a trusted publisher on pypi.org (project instacad, this repo,
+# workflow release.yml, environment pypi) and a required reviewer on the GitHub environment "pypi".
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.2.0 (must equal v + the version in pyproject.toml)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The tag has the form vX.Y.Z
+        env:
+          TAG: ${{ inputs.tag }}
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag: $TAG"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: astral-sh/setup-uv@v6
+      - name: Tag equals the package version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$version" = "$TAG" || { echo "tag $TAG != v$version"; exit 1; }
+      - run: uv build
+      - name: The wheel installs and starts (outside the checkout)
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          uv venv --python 3.12 /tmp/check
+          uv pip install --python /tmp/check/bin/python dist/*.whl
+          cd /tmp
+          test "$(/tmp/check/bin/instacad-mcp --version)" = "instacad ${TAG#v}"
+          /tmp/check/bin/python -I -c "import importlib.resources as r; v = r.files('instacad') / 'viewer'; assert all((v / f).is_file() for f in ('index.html', 'app.js', 'scene.js', 'ui.js', 'joints.js', 'style.css', 'vendor/three.module.js', 'vendor/three.core.js'))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    # Only the repo owner can start an upload; the "pypi" environment must also require the owner's approval.
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v6
+      - run: uv publish --trusted-publishing always dist/*

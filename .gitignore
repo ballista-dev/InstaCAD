@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+exports/
+node_modules/
+.pytest_cache/
+test-results/
+playwright-report/
+.instacad/
+dist/
+.codex/
+
+# Private process notes (own git repo, pushed to a private remote)
+.private/

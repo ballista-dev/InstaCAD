@@ -1,0 +1,6 @@
+{
+  "name": "instacad",
+  "version": "{{VERSION}}",
+  "description": "InstaCAD: build, measure and view build123d CAD models through an MCP server.",
+  "author": {"name": "InstaCAD"}
+}

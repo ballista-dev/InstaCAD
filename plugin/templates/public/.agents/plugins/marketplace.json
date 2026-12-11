@@ -1,0 +1,12 @@
+{
+  "name": "instacad",
+  "interface": {"displayName": "InstaCAD"},
+  "plugins": [
+    {
+      "name": "instacad",
+      "source": {"source": "local", "path": "./plugins/instacad"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Productivity"
+    }
+  ]
+}

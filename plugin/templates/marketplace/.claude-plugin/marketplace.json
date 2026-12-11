@@ -1,0 +1,15 @@
+{
+  "name": "instacad-local",
+  "owner": {
+    "name": "InstaCAD"
+  },
+  "description": "Local marketplace for the InstaCAD plugin, built from this repo.",
+  "plugins": [
+    {
+      "name": "instacad",
+      "source": "./instacad",
+      "description": "InstaCAD: build, measure and view build123d CAD models through an MCP server.",
+      "version": "{{VERSION}}"
+    }
+  ]
+}

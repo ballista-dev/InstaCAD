@@ -1,0 +1,37 @@
+{
+ "none": {
+  "build": "45547126d6f6ebbf",
+  "file": "45547126d6f6ebbf",
+  "override": "2934cc649fb96298",
+  "zero": "4f14354ea8dcbc92",
+  "zero_requested": "45547126d6f6ebbf"
+ },
+ "petg": {
+  "build": "a817ae44c60176eb",
+  "file": "a817ae44c60176eb",
+  "override": "e318167116242d5c",
+  "zero": "a76f29cdd100d6eb",
+  "zero_requested": "a817ae44c60176eb"
+ },
+ "petg_bad": {
+  "build": "a817ae44c60176eb",
+  "file": "a817ae44c60176eb",
+  "override": "e318167116242d5c",
+  "zero": "a76f29cdd100d6eb",
+  "zero_requested": "a817ae44c60176eb"
+ },
+ "petg_bool": {
+  "build": "a817ae44c60176eb",
+  "file": "a817ae44c60176eb",
+  "override": "e318167116242d5c",
+  "zero": "a76f29cdd100d6eb",
+  "zero_requested": "a817ae44c60176eb"
+ },
+ "petg_half": {
+  "build": "a817ae44c60176eb",
+  "file": "a817ae44c60176eb",
+  "override": "e318167116242d5c",
+  "zero": "a76f29cdd100d6eb",
+  "zero_requested": "a817ae44c60176eb"
+ }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "instacad",
+  "version": "{{VERSION}}",
+  "description": "InstaCAD: build, measure and view build123d CAD models through an MCP server.",
+  "author": {"name": "InstaCAD"},
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "InstaCAD",
+    "shortDescription": "AI-native mini-CAD with build123d",
+    "category": "Productivity"
+  }
+}

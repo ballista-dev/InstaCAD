@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "instacad": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        "3.12",
+        "--from",
+        "git+https://github.com/ballista-dev/InstaCAD@v0.2.0",
+        "instacad-mcp"
+      ]
+    }
+  }
+}

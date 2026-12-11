@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "instacad": {
+      "command": "uv",
+      "args": ["run", "instacad-mcp"]
+    }
+  }
+}

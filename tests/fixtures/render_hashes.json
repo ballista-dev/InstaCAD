@@ -1,0 +1,184 @@
+{
+ "bracket-back": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "944fd262e5b9422e35c446534c601ed9d954e26ba5125c4a842aae57e5bb70dc"
+ },
+ "bracket-bottom": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "38a4e2a459cc5371a712a0b7c4902315efec4bcf7d5cadab0899e944026651a4"
+ },
+ "bracket-front": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "f09218731b952ea8665a053c30ef590b225401c706125f64df5b2773f65f93f5"
+ },
+ "bracket-iso": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "227b73d6ed3cc68af71381eff0a18acd54c7872955fec8983857f2d3e88b07c3"
+ },
+ "bracket-left": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "04b7b11b96b2dbb0133a5497ca70070db39de00e8af17bdf20f8445f89a21164"
+ },
+ "bracket-right": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "f316c35e639f7e7b775e94753549c12cd7f35f53e39fdcfec1f38772e317decf"
+ },
+ "bracket-top": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "88b38fcae35f25b1d4919d96cb48e0e20984985b9bd4ff3168e831221cd345fd"
+ },
+ "motor-reference": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "7a6d53dd0fd515c709a668b06a7c287f151fdf5eb1524e45939ea68fad49e746"
+ },
+ "robot-explode": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "joints",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "2ff7042f6e8152076771bf0c65e261e690dda3404a0093b5953f127b252687e9"
+ },
+ "robot-parts": {
+  "keys": [
+   "camera",
+   "explode",
+   "explode_offsets",
+   "joints",
+   "legend_box",
+   "log",
+   "mm_per_px",
+   "params",
+   "parts",
+   "revision",
+   "scale_bar",
+   "size",
+   "view",
+   "warnings"
+  ],
+  "sha256": "df9f37b12ae602fd47766ef327c8a07d1f0ed4aed4bc0cda5548dd08878c8930"
+ }
+}

@@ -1,0 +1,55 @@
+[project]
+name = "instacad"
+version = "0.2.0"
+description = "AI-native mini-CAD: your agent builds build123d models through an MCP server, you see and edit them in a 3D viewer"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+authors = [{ name = "ballista-dev" }]
+keywords = ["cad", "mcp", "build123d", "3d-printing", "claude-code", "codex", "agents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "bd-warehouse==0.4.0",
+    "build123d==0.13.0",
+    "mcp==2.3.0",
+    "numpy",
+    "pillow",
+]
+
+[project.urls]
+Homepage = "https://github.com/ballista-dev/InstaCAD"
+Documentation = "https://github.com/ballista-dev/InstaCAD/tree/main/docs"
+Issues = "https://github.com/ballista-dev/InstaCAD/issues"
+
+[project.scripts]
+instacad-mcp = "instacad.server:main"
+instacad = "instacad.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "anyio",
+]
+
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["instacad"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/instacad", "/tests", "/examples/*.py", "/README.md", "/LICENSE", "/pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,16 @@
+{
+  "name": "instacad",
+  "owner": {
+    "name": "ballista-dev",
+    "url": "https://github.com/ballista-dev"
+  },
+  "description": "InstaCAD: an AI-native mini-CAD. Build, measure and view build123d models through an MCP server.",
+  "plugins": [
+    {
+      "name": "instacad",
+      "source": "./plugins/instacad",
+      "description": "InstaCAD: build, measure and view build123d CAD models through an MCP server.",
+      "version": "0.2.0"
+    }
+  ]
+}

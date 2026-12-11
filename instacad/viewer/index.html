@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InstaCAD</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/"
+  }
+}
+</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M12 12 21 7M12 12v10M12 12 3 7"/></svg>
+    <span class="brand-name">InstaCAD</span>
+  </div>
+  <div class="file">
+    <span id="file-name" class="mono file-name"><span id="file-dir" class="file-dir"></span><span id="file-base">No model</span></span>
+    <span id="file-rev" class="mono rev" hidden></span>
+  </div>
+  <div id="agent-status" class="agent-status" data-state="waiting">
+    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4"/></svg>
+    <span id="agent-status-text" class="agent-status-text">Waiting for the agent</span>
+  </div>
+  <div class="grow"></div>
+  <div class="actions">
+    <button type="button" class="btn icon" id="undo" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" disabled title="Undo (Ctrl+Z)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button type="button" class="btn icon" id="redo" aria-label="Redo" aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z" disabled title="Redo (Ctrl+Shift+Z)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <div class="menu-wrap">
+      <button type="button" class="btn" id="export" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu" disabled>Export ▾</button>
+      <div class="menu" id="export-menu" role="menu" aria-label="Export" hidden>
+        <button type="button" role="menuitem" data-format="stl" tabindex="-1">STL</button>
+        <button type="button" role="menuitem" data-format="3mf" tabindex="-1">3MF</button>
+        <button type="button" role="menuitem" data-format="step" tabindex="-1">STEP</button>
+        <button type="button" role="menuitem" data-format="bom_csv" tabindex="-1">BOM (CSV)</button>
+      </div>
+    </div>
+    <button type="button" class="btn primary" id="slicer" aria-label="Send to slicer" disabled title="No model loaded"><span class="wide-only">Send to slicer</span><span class="narrow-only">Slicer</span></button>
+  </div>
+</header>
+
+<div role="toolbar" aria-label="Tools" class="toolbar">
+  <div class="group" data-group="tool">
+    <button type="button" class="tbtn" data-value="select" aria-pressed="true">Select</button>
+    <button type="button" class="tbtn" data-value="move" aria-pressed="false" aria-disabled="true" title="Select a part first">Move</button>
+    <button type="button" class="tbtn" data-value="rotate" aria-pressed="false" aria-disabled="true" title="Select a part first">Rotate</button>
+    <button type="button" class="tbtn" data-value="scale" aria-pressed="false" aria-disabled="true" title="Select a part first">Scale</button>
+    <button type="button" class="tbtn" data-value="measure" aria-pressed="false">Measure</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="label wide-only" id="pick-label">Pick</span>
+  <div class="group wide-only" data-group="pick" role="group" aria-labelledby="pick-label">
+    <button type="button" class="tbtn" data-value="part" aria-pressed="false">Part</button>
+    <button type="button" class="tbtn" data-value="face" aria-pressed="true">Face</button>
+    <button type="button" class="tbtn" data-value="edge" aria-pressed="false">Edge</button>
+  </div>
+  <label class="label narrow-only" for="pick-select">Pick</label>
+  <select id="pick-select" class="select narrow-only" data-mirrors="pick">
+    <option value="face">Face</option><option value="edge">Edge</option><option value="part">Part</option>
+  </select>
+</div>
+
+<div class="workspace">
+
+  <nav aria-label="Panels" class="rail">
+    <button type="button" class="rail-btn" data-panel="tree" aria-label="Model tree" aria-expanded="true" aria-controls="tree"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01"/></svg></button>
+    <button type="button" class="rail-btn" data-panel="props" aria-label="Properties" aria-expanded="true" aria-controls="props"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+    <button type="button" class="rail-btn" data-panel="history" aria-label="History"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+  </nav>
+
+  <nav aria-label="Model tree" class="tree" id="tree">
+    <div class="section" id="sec-parts">
+      <button type="button" class="section-head" aria-expanded="true" aria-controls="parts-body"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Parts<span class="count" id="parts-count"></span></button>
+      <div class="section-body" id="parts-body">
+        <div id="parts-list" class="tree-list"></div>
+        <p class="empty" id="parts-empty">No model loaded.</p>
+      </div>
+    </div>
+    <div class="section" id="sec-joints">
+      <button type="button" class="section-head" aria-expanded="true" aria-controls="joints-body"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Joints<span class="count" id="joints-count"></span></button>
+      <div class="section-body" id="joints-body">
+        <div id="joints-list" class="tree-list"></div>
+        <p class="empty" id="joints-empty">No joints. Ask the agent to add one.</p>
+      </div>
+    </div>
+    <div class="section" id="sec-refs">
+      <button type="button" class="section-head" aria-expanded="false" aria-controls="refs-body"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>References<span class="count" id="refs-count"></span></button>
+      <div class="section-body" id="refs-body" hidden>
+        <div id="refs-list" class="tree-list"></div>
+        <p class="empty" id="refs-empty">No references. Ask the agent to import an STL or STEP file.</p>
+      </div>
+    </div>
+    <div class="section history" id="sec-history">
+      <button type="button" class="section-head" aria-expanded="true" aria-controls="history-body"><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>History<span class="count" id="history-count"></span></button>
+      <div class="section-body" id="history-body">
+        <ol id="history-list" class="history-list" aria-label="Snapshot history, newest last"></ol>
+        <p class="empty" id="history-empty">No history yet.</p>
+        <p class="history-error" id="history-error" role="alert" hidden></p>
+      </div>
+    </div>
+  </nav>
+
+  <div role="separator" class="splitter" data-panel="tree" tabindex="0" aria-orientation="vertical" aria-controls="tree" aria-label="Resize model tree"></div>
+
+  <main class="main">
+    <div class="view">
+      <div id="viewport" class="viewport" role="img" aria-label="3D view: no model loaded"></div>
+      <div class="axis-widget" id="axis-widget" role="group" aria-label="View cube" title="Views: Shift+1 Front, Shift+2 Back, Shift+3 Left, Shift+4 Right, Shift+5 Top, Shift+6 Bottom, Shift+7 Iso">
+        <div class="cube" id="cube">
+          <button type="button" class="cube-face" data-value="front" aria-label="Front view" aria-pressed="false">Front</button>
+          <button type="button" class="cube-face" data-value="back" aria-label="Back view" aria-pressed="false">Back</button>
+          <button type="button" class="cube-face" data-value="left" aria-label="Left view" aria-pressed="false">Left</button>
+          <button type="button" class="cube-face" data-value="right" aria-label="Right view" aria-pressed="false">Right</button>
+          <button type="button" class="cube-face" data-value="top" aria-label="Top view" aria-pressed="false">Top</button>
+          <button type="button" class="cube-face" data-value="bottom" aria-label="Bottom view" aria-pressed="false">Bottom</button>
+        </div>
+        <button type="button" class="cube-turn" data-side="up" tabindex="-1" aria-hidden="true"></button>
+        <button type="button" class="cube-turn" data-side="down" tabindex="-1" aria-hidden="true"></button>
+        <button type="button" class="cube-turn" data-side="left" tabindex="-1" aria-hidden="true"></button>
+        <button type="button" class="cube-turn" data-side="right" tabindex="-1" aria-hidden="true"></button>
+      </div>
+      <div class="measure-label mono" id="measure-label" role="status" hidden></div>
+      <div class="banner-area">
+        <div id="error-banner" class="banner error" role="alert" hidden></div>
+        <div id="notice" class="banner notice" role="status" aria-live="polite" hidden></div>
+      </div>
+      <div class="card-area" aria-live="polite">
+        <div id="selection-card" class="sel-card" hidden>
+          <div class="sel-title" id="sel-title"></div>
+          <div class="sel-hints mono" id="sel-hints"></div>
+          <div class="sel-help">Ask your agent about "this <span id="sel-kind">face</span>". It reads the selection with get_selection.</div>
+        </div>
+      </div>
+    </div>
+
+    <div role="toolbar" aria-label="Canvas controls" class="canvasbar">
+      <button type="button" class="btn sm icon" id="zoom-out" aria-label="Zoom out">−</button>
+      <output id="zoom-label" class="mono zoom" aria-label="Zoom">100%</output>
+      <button type="button" class="btn sm icon" id="zoom-in" aria-label="Zoom in">+</button>
+      <button type="button" class="btn sm" id="fit">Fit</button>
+      <span class="sep sm wide-only" aria-hidden="true"></span>
+      <div class="group wide-only" data-group="view" role="group" aria-label="View" title="Shift+1…7: Front, Back, Left, Right, Top, Bottom, Iso">
+        <button type="button" class="tbtn sm" data-value="iso" aria-pressed="true">Iso</button>
+        <button type="button" class="tbtn sm" data-value="front" aria-pressed="false">Front</button>
+        <button type="button" class="tbtn sm" data-value="top" aria-pressed="false">Top</button>
+        <button type="button" class="tbtn sm" data-value="right" aria-pressed="false">Right</button>
+      </div>
+      <label class="label narrow-only" for="view-select">View</label>
+      <select id="view-select" class="select sm narrow-only" data-mirrors="view">
+        <option value="iso">Iso</option><option value="front">Front</option><option value="top">Top</option><option value="right">Right</option><option value="back">Back</option><option value="left">Left</option><option value="bottom">Bottom</option>
+      </select>
+      <span class="sep sm wide-only" aria-hidden="true"></span>
+      <div class="group wide-only" data-group="display" role="group" aria-label="Display">
+        <button type="button" class="tbtn sm" data-value="shaded" aria-pressed="true">Shaded</button>
+        <button type="button" class="tbtn sm" data-value="wireframe" aria-pressed="false">Wireframe</button>
+        <button type="button" class="tbtn sm" data-value="xray" aria-pressed="false">X-ray</button>
+      </div>
+      <label class="label narrow-only" for="display-select">Display</label>
+      <select id="display-select" class="select sm narrow-only" data-mirrors="display">
+        <option value="shaded">Shaded</option><option value="wireframe">Wireframe</option><option value="xray">X-ray</option>
+      </select>
+      <span class="sep sm wide-only" aria-hidden="true"></span>
+      <button type="button" class="tbtn sm toggle" id="grid" data-toggle="grid" aria-pressed="true">Grid</button>
+      <button type="button" class="tbtn sm toggle wide-only" id="snap" data-toggle="snap" aria-pressed="false">Snap 1 mm</button>
+      <span class="sep sm" aria-hidden="true"></span>
+      <div class="explode" id="explode-wrap" data-open="false">
+        <button type="button" class="tbtn sm narrow-only" id="explode-btn" aria-expanded="false" aria-controls="explode-pop">Explode</button>
+        <div class="explode-pop" id="explode-pop">
+          <label class="label" for="explode">Explode</label>
+          <input type="range" id="explode" min="0" max="100" step="1" value="0">
+          <output id="explode-value" class="mono explode-value" for="explode">0 %</output>
+        </div>
+      </div>
+      <div class="grow"></div>
+      <output id="cursor" class="mono cursor wide-only" aria-label="Cursor position"></output>
+      <button type="button" class="tbtn sm" id="fullscreen" aria-pressed="false">Fullscreen</button>
+    </div>
+  </main>
+
+  <div role="separator" class="splitter" data-panel="props" tabindex="0" aria-orientation="vertical" aria-controls="props" aria-label="Resize properties"></div>
+
+  <aside aria-label="Properties" class="props" id="props">
+    <div role="tablist" aria-label="Properties panel" class="tabs">
+      <button type="button" role="tab" id="tab-params" aria-controls="panel-params" aria-selected="true">Params</button>
+      <button type="button" role="tab" id="tab-part" aria-controls="panel-part" aria-selected="false" tabindex="-1">Part</button>
+      <button type="button" role="tab" id="tab-joints" aria-controls="panel-joints" aria-selected="false" tabindex="-1">Joints</button>
+      <button type="button" role="tab" id="tab-checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1">Checks</button>
+      <button type="button" role="tab" id="tab-bom" aria-controls="panel-bom" aria-selected="false" tabindex="-1">BOM</button>
+    </div>
+    <div role="tabpanel" id="panel-params" aria-labelledby="tab-params" class="panel">
+      <section class="params" aria-labelledby="params-title">
+        <h2 id="params-title">Parameters · PARAMS</h2>
+        <p class="trial" id="params-trial" hidden></p>
+        <div class="field-grid" id="params-list"></div>
+        <p class="empty" id="params-empty">No model loaded.</p>
+        <p class="hint" id="params-note" hidden>Edits rewrite PARAMS in <span class="mono" id="params-file"></span> and rebuild.</p>
+      </section>
+      <section class="joint-preview" id="joint-preview" aria-labelledby="jp-title" hidden>
+        <h2 id="jp-title">Joint preview</h2>
+        <p class="trial" id="jp-trial" hidden></p>
+        <div id="jp-list" class="jp-list"></div>
+        <p class="unsaved" id="jp-unsaved" hidden>Unsaved pose. Save pose or Reset in the Joints tab.</p>
+        <p class="hint">Preview only. Moves parts without rebuilding.</p>
+      </section>
+      <section class="print-checks" id="print-checks" aria-labelledby="pc-title" hidden>
+        <h2 id="pc-title">Print checks</h2>
+        <ul id="pc-list" class="pc-list"></ul>
+      </section>
+    </div>
+    <div role="tabpanel" id="panel-part" aria-labelledby="tab-part" class="panel" hidden>
+      <div id="part-info"><p class="empty">Select a part to see its details.</p></div>
+    </div>
+    <div role="tabpanel" id="panel-joints" aria-labelledby="tab-joints" class="panel" hidden>
+      <div id="joint-info"><p class="empty">No joints in this model.</p></div>
+      <div class="pose-actions" id="pose-actions" hidden>
+        <button type="button" class="btn primary" id="save-pose" aria-disabled="true">Save pose</button>
+        <button type="button" class="btn" id="reset-pose" aria-disabled="true">Reset</button>
+        <span class="unsaved" id="pose-status" role="status" hidden>Unsaved pose</span>
+      </div>
+      <p class="hint" id="pose-note" hidden>Save pose writes the slider values to JOINTS in the model file and rebuilds.</p>
+    </div>
+    <div role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" class="panel" hidden>
+      <p class="empty" id="checks-empty">No model loaded.</p>
+      <section class="checks" id="checks" aria-labelledby="checks-title" hidden>
+        <h2 id="checks-title">Print checks per part</h2>
+        <ul id="checks-list" class="pc-list checks-list"></ul>
+      </section>
+      <section class="interference" id="interference" aria-labelledby="if-title" hidden>
+        <h2 id="if-title" tabindex="-1">Interference</h2>
+        <p class="hint">For the pose of this build.</p>
+        <p class="if-showing" id="if-showing" hidden><span id="if-showing-text"></span> <button type="button" class="btn sm" id="if-show-all">Show all</button></p>
+        <ul id="if-list" class="pc-list checks-list"></ul>
+        <p class="vh" id="if-lock">The list is for the pose of this build. Save or reset the pose, and set explode to 0, to show a pair.</p>
+      </section>
+      <section class="bed" id="bed" aria-labelledby="bed-title" hidden>
+        <h2 id="bed-title">Printer bed</h2>
+        <div class="bed-row">
+          <span class="mono" id="bed-size"></span>
+          <button type="button" class="btn sm" id="edit-bed" aria-expanded="false" aria-controls="bed-form">Edit bed</button>
+        </div>
+        <form id="bed-form" class="bed-form" aria-label="Bed size" novalidate hidden>
+          <div class="bed-grid">
+            <div class="bed-field"><label for="bed-x">X (mm)</label><input id="bed-x" class="field" type="number" min="10" max="2000" step="any" aria-describedby="bed-msg"></div>
+            <div class="bed-field"><label for="bed-y">Y (mm)</label><input id="bed-y" class="field" type="number" min="10" max="2000" step="any" aria-describedby="bed-msg"></div>
+            <div class="bed-field"><label for="bed-z">Z (mm)</label><input id="bed-z" class="field" type="number" min="10" max="2000" step="any" aria-describedby="bed-msg"></div>
+          </div>
+          <div class="bed-actions">
+            <button type="submit" class="btn primary" id="bed-save">Save</button>
+            <button type="button" class="btn" id="bed-cancel">Cancel</button>
+          </div>
+        </form>
+        <p class="field-msg" id="bed-msg" aria-live="polite"></p>
+        <p class="hint">Saved in .instacad/printer.json next to the model. Sizes from 10 to 2000 mm.</p>
+      </section>
+    </div>
+    <div role="tabpanel" id="panel-bom" aria-labelledby="tab-bom" class="panel" hidden>
+      <p class="empty" id="bom-empty">No model loaded.</p>
+      <table class="bom" id="bom" hidden>
+        <caption class="vh">Bill of materials</caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Mass</th></tr></thead>
+        <tbody id="bom-body"></tbody>
+        <tfoot><tr><td colspan="4" id="bom-total"></td></tr></tfoot>
+      </table>
+      <p class="hint">Mass of a printed part: solid, 100 % infill (an upper bound). Set kind, label and mass in PART_INFO.</p>
+    </div>
+  </aside>
+
+</div>
+</div>
+</body>
+</html>
