@@ -7,8 +7,8 @@ part of a project website.
 
 | Level | Command | Result | Date and record |
 |---|---|---|---|
-| unit | `uv run pytest -q` | 444 passed, 0 failed (17 min) | 2026-10-26, `docs/ledger/2026-10-25-session1.md` |
-| e2e | `npx playwright test` | 95 passed (10.5 min), Chromium | 2026-10-26, `docs/ledger/2026-10-25-session1.md` |
+| unit | `uv run --no-sync pytest -q` | 529 passed, 3 failed (29.5 min). Two failures (a test's fake part made the new hint import OpenCascade in the test process) fixed after; the affected files then 137 passed. One is `test_project_mcp_json_starts_the_server`: another session's `instacad-mcp.exe` locked the venv (os error 32) | 2026-12-11, spec 031 build report |
+| e2e | `npx playwright test` | 117 passed (14.2 min), Chromium | 2026-12-11, spec 031 build report |
 | docs shots | `npx playwright test -c playwright.shots.config.ts` | 19 passed (1.4 min), twice, no file changed | 2026-10-26, `docs/ledger/2026-10-25-session1.md` |
 | docker (spec 050) | GitHub Actions `docker` workflow: builds the `Dockerfile`, then `scripts/smoke_docker.py` runs it offline (discovery calls, a `run_model` build, temp dir, `docker diff`). The image is for Glama's checks, not a user install route | see the workflow runs | — |
 | harness | The plugin in a real Claude Code and Codex session | Specs 001, 009, 010 verified | `docs/specs/README.md` |
