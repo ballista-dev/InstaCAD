@@ -116,4 +116,5 @@ def test_050_r2_dockerignore_allows_only_install_inputs():
     lines = [ln for ln in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
     assert lines[0] == "*"
     assert {ln[1:] for ln in lines if ln.startswith("!")} == {"pyproject.toml", "uv.lock", "README.md", "LICENSE",
-                                                              "instacad/"}
+                                                              "instacad/", "instacad/*.py", "instacad/viewer/"}
+    assert "instacad/**" in lines  # re-denied inside the package before code and viewer are allowed again

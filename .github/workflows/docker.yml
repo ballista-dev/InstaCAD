@@ -16,6 +16,8 @@ on:
       - glama.json
       - pyproject.toml
       - uv.lock
+      - README.md
+      - LICENSE
       - "instacad/**"
       - examples/box_lid.py
       - scripts/smoke_docker.py
@@ -31,9 +33,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: uv.lock matches pyproject.toml
+        run: uv lock --check
       - name: Build the image (linux/amd64)
         run: docker build --platform linux/amd64 -t instacad-smoke .
-      - uses: astral-sh/setup-uv@v6
       - name: Smoke check
         env:
           PHASE1_TIMEOUT: ${{ inputs.phase1_timeout || '120' }}
@@ -43,4 +47,6 @@ jobs:
           /tmp/smoke/bin/python scripts/smoke_docker.py instacad-smoke --phase1-timeout "$PHASE1_TIMEOUT"
       - name: No container left behind
         if: always()
-        run: test -z "$(docker ps -aq --filter name=instacad-smoke-)"
+        run: |
+          left=$(docker ps -aq --filter name=instacad-smoke-) || { echo "docker ps failed"; exit 1; }
+          test -z "$left" || { echo "left behind: $left"; exit 1; }

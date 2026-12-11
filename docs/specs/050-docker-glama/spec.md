@@ -1,6 +1,6 @@
 # 050: Docker image for Glama's checks
 
-**Status:** Approved 2026-12-11 (owner: "Approve, build it"); critique `.private/docs/review/050-spec-codex.md` (7 findings folded in) · **Owner request:** 2026-12-11 ("Yes, start the spec", after InstaCAD was
+**Status:** Approved 2026-12-11 (owner: "Approve, build it"); Codex critique before approval, 7 findings folded in · **Owner request:** 2026-12-11 ("Yes, start the spec", after InstaCAD was
 submitted to Glama) · **Gates needed:** G-push (owner OK for the ballista-dev repo, 2026-12-11).
 **Related:** 032 (package, release), plan row 033 (macOS and Linux: this is the first Linux run), plan row 034 (CI).
 

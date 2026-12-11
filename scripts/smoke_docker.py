@@ -50,6 +50,14 @@ def docker(*args: str, timeout: float = 120) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
 
 
+def base_digest() -> str:
+    """The pinned base image, as the Dockerfile names it."""
+    for line in (REPO / "Dockerfile").read_text(encoding="utf-8").splitlines():
+        if line.startswith("FROM python:"):
+            return line.split()[1]
+    return "?"
+
+
 async def session_phases(image: str, name: str, phase1_timeout: float) -> None:
     params = StdioServerParameters(command="docker", args=["run", "-i", "--network", "none", "--name", name, image])
     t = time.monotonic()
@@ -68,7 +76,10 @@ async def session_phases(image: str, name: str, phase1_timeout: float) -> None:
             ok(f"1 discovery: {len(tools)} tools, resources, prompts", t)
 
             t = time.monotonic()
-            cp = docker("cp", str(REPO / "examples" / "box_lid.py"), f"{name}:/work/box_lid.py")
+            try:
+                cp = docker("cp", str(REPO / "examples" / "box_lid.py"), f"{name}:/work/box_lid.py", timeout=60)
+            except subprocess.TimeoutExpired:
+                raise Failed("2 (run_model)", "docker cp timed out") from None
             if cp.returncode != 0:
                 raise Failed("2 (run_model)", f"docker cp: {cp.stderr.strip()}")
             try:
@@ -91,24 +102,33 @@ def main() -> int:
     ap.add_argument("image")
     ap.add_argument("--phase1-timeout", type=float, default=120, help="seconds for the server to answer initialize")
     opts = ap.parse_args()
-    name = f"instacad-smoke-{uuid.uuid4().hex[:8]}"
+    run_id = uuid.uuid4().hex[:8]
+    name, probe = f"instacad-smoke-{run_id}", f"instacad-smoke-{run_id}-tmp"
     info = docker("image", "inspect", "--format", "{{.Os}}/{{.Architecture}} {{.Id}}", opts.image)
-    print(f"image {opts.image}: {info.stdout.strip()}", flush=True)
+    print(f"image {opts.image}: {info.stdout.strip()}; base {base_digest()}", flush=True)
+    code = 0
     try:
         asyncio.run(session_phases(opts.image, name, opts.phase1_timeout))
 
         t = time.monotonic()
-        tmp = docker("run", "--rm", "--network", "none", opts.image, "python", "-c",
-                     "import tempfile, os; print(tempfile.gettempdir(), os.getuid())")
+        try:
+            tmp = docker("run", "--name", probe, "--network", "none", opts.image, "python", "-c",
+                         "import tempfile, os; print(tempfile.gettempdir(), os.getuid())", timeout=60)
+        except subprocess.TimeoutExpired:
+            raise Failed("3 (temp dir)", "the probe container timed out") from None
         got = tmp.stdout.split()
-        if tmp.returncode != 0 or not got or got[0] != "/work/.tmp" or got[1] == "0":
+        if tmp.returncode != 0 or len(got) != 2 or got[0] != "/work/.tmp" or got[1] == "0":
             raise Failed("3 (temp dir)", f"got {tmp.stdout.strip()!r} {tmp.stderr.strip()[-300:]}")
         ok(f"3 temp dir {got[0]} as uid {got[1]}", t)
 
         t = time.monotonic()
-        for _ in range(30):  # the server exits when stdin closes; wait for the container to stop
-            if docker("inspect", "--format", "{{.State.Running}}", name).stdout.strip() == "false":
+        stop_by = time.monotonic() + 30  # the server exits when stdin closes; the container must stop first
+        while True:
+            state = docker("inspect", "--format", "{{.State.Running}}", name, timeout=15)
+            if state.returncode == 0 and state.stdout.strip() == "false":
                 break
+            if time.monotonic() > stop_by:
+                raise Failed("4 (docker diff)", f"container did not stop: {state.stdout.strip()} {state.stderr.strip()}")
             time.sleep(1)
         diff = docker("diff", name)
         if diff.returncode != 0:
@@ -120,16 +140,25 @@ def main() -> int:
         ok(f"4 docker diff: {len(changed)} change(s), all under /work", t)
     except Failed as e:
         print(f"FAILED {e}", file=sys.stderr)
-        return 1
+        code = 1
     except BaseException as e:  # an exception group from the MCP client: name the first real error
         while isinstance(e, BaseExceptionGroup) and e.exceptions:
             e = e.exceptions[0]
         print(f"FAILED {type(e).__name__}: {e}", file=sys.stderr)
-        return 1
+        code = 1
     finally:
-        docker("rm", "-f", name)
-    print("docker smoke passed")
-    return 0
+        for c in (name, probe):  # cleanup after any outcome; a failed removal fails the run, the first error stays
+            try:
+                rm = docker("rm", "-f", c, timeout=60)
+                if rm.returncode != 0 and "No such container" not in rm.stderr:
+                    print(f"FAILED cleanup: docker rm {c}: {rm.stderr.strip()}", file=sys.stderr)
+                    code = 1
+            except subprocess.TimeoutExpired:
+                print(f"FAILED cleanup: docker rm {c} timed out", file=sys.stderr)
+                code = 1
+    if code == 0:
+        print("docker smoke passed")
+    return code
 
 
 if __name__ == "__main__":

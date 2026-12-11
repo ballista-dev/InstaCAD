@@ -5,4 +5,8 @@
 !README.md
 !LICENSE
 !instacad/
+# Inside the package only code and the viewer (an untracked file such as instacad/.env stays out).
+instacad/**
+!instacad/*.py
+!instacad/viewer/
 instacad/**/__pycache__
