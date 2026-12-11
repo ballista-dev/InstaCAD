@@ -43,11 +43,10 @@ TIMESTAMP_RE = re.compile(r"^\d{8}-\d{6}(-\d{1,3})?$")
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 RECORD_KINDS = ("install", "update", "uninstall")
 
-# 032 R2: where the public plugin's server comes from. Until the owner uploads to PyPI it is the pinned git tag;
-# after the first upload, change this one line to f"instacad=={version}" and run `build --public` again.
+# 032 R2: where the public plugin's server comes from: the pinned PyPI release (0.2.0 came from the git tag).
 GITHUB = "https://github.com/ballista-dev/InstaCAD"
 def PUBLIC_SOURCE(version: str) -> str:  # noqa: N802 (a constant in spirit; it depends on the version)
-    return f"git+{GITHUB}@v{version}"
+    return f"instacad=={version}"
 
 # 010 R8: the approval mode of the InstaCAD plugin's MCP server in Codex 0.164.0 (PluginConfig.mcp_servers ->
 # PluginMcpServerConfig.default_tools_approval_mode; values auto, prompt, writes, approve). Checked with

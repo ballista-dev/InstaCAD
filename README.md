@@ -18,14 +18,14 @@ viewer on your machine. You point at a face, drag a slider or move a part, and t
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and [git](https://git-scm.com/) on PATH. uv
-gets Python 3.12 for you.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) on PATH. uv gets Python 3.12 and InstaCAD
+from [PyPI](https://pypi.org/project/instacad/) for you.
 
 **1. Warm up (once).** The first start downloads build123d and OpenCascade (about 300 MB). Run it once in a terminal
 so you see the progress, and your agent does not time out waiting for it:
 
 ```sh
-uvx --python 3.12 --from git+https://github.com/ballista-dev/InstaCAD@v0.2.0 instacad-mcp --version
+uvx --python 3.12 --from instacad==0.2.1 instacad-mcp --version
 ```
 
 **2. Add it to your agent.**
@@ -58,7 +58,7 @@ Or add only the server, without the skill, and give it time to start (`startup_t
 `[mcp_servers.instacad]` in `~/.codex/config.toml`):
 
 ```sh
-codex mcp add instacad -- uvx --python 3.12 --from git+https://github.com/ballista-dev/InstaCAD@v0.2.0 instacad-mcp
+codex mcp add instacad -- uvx --python 3.12 --from instacad==0.2.1 instacad-mcp
 ```
 
 `codex exec` (non-interactive) cannot approve tool calls yet.
@@ -67,7 +67,7 @@ codex mcp add instacad -- uvx --python 3.12 --from git+https://github.com/ballis
 <details>
 <summary><b>Any other MCP client</b> (stdio)</summary>
 
-The command is `uvx --python 3.12 --from git+https://github.com/ballista-dev/InstaCAD@v0.2.0 instacad-mcp`. For example,
+The command is `uvx --python 3.12 --from instacad==0.2.1 instacad-mcp`. For example,
 in a client that reads `mcpServers`:
 
 ```json
@@ -75,7 +75,7 @@ in a client that reads `mcpServers`:
   "mcpServers": {
     "instacad": {
       "command": "uvx",
-      "args": ["--python", "3.12", "--from", "git+https://github.com/ballista-dev/InstaCAD@v0.2.0", "instacad-mcp"]
+      "args": ["--python", "3.12", "--from", "instacad==0.2.1", "instacad-mcp"]
     }
   }
 }
@@ -83,8 +83,6 @@ in a client that reads `mcpServers`:
 
 Give model files as absolute paths. Ask the agent to call `open_viewer`, then open the URL it returns.
 </details>
-
-When InstaCAD is on PyPI, the source `git+https://github.com/ballista-dev/InstaCAD@v0.2.0` becomes `instacad==0.2.0`.
 
 ## Try it
 

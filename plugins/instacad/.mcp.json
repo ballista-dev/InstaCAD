@@ -6,7 +6,7 @@
         "--python",
         "3.12",
         "--from",
-        "git+https://github.com/ballista-dev/InstaCAD@v0.2.0",
+        "instacad==0.2.1",
         "instacad-mcp"
       ]
     }

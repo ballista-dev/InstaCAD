@@ -10,7 +10,7 @@
       "name": "instacad",
       "source": "./plugins/instacad",
       "description": "InstaCAD: build, measure and view build123d CAD models through an MCP server.",
-      "version": "0.2.0"
+      "version": "0.2.1"
     }
   ]
 }
