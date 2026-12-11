@@ -12,7 +12,8 @@ Units are millimetres. Z is up. Tool details: [`MODEL_FORMAT.md`](MODEL_FORMAT.m
 | Feature | How to use it | Spec | Evidence | Shot |
 |---|---|---|---|---|
 | Build a model from a prompt | Ask the agent. It writes a build123d file and calls `run_model` | 001 | [Test] `tests/test_tools.py`; [Live] spec 001 | `agent-build` (by hand, not made yet) |
-| Build result with checks | `run_model` returns each part: size, volume, valid, closed, kind, mass | 001, 012 | [Test] `tests/test_tools.py`, `tests/test_weight.py` | — |
+| Build result with checks | `run_model` returns each part's size, volume and mass, and `problems`: plain sentences from the print and overlap checks of that build, with where a part is not closed. `detail="full"` gives every field | 001, 012, 031 | [Test] `tests/test_tools.py`, `tests/test_weight.py`, `tests/test_compact.py` | — |
+| One check call | `check`: print checks and overlaps in one call, with `problems` | 031 | [Test] `tests/test_check.py` | — |
 | Pictures for the agent | `render_image`: a PNG in 7 views or any direction, up to 6 views per call, with a legend and a scale bar; explode, see-through parts, highlighted parts or faces, hidden-line and wireframe styles | 001, 014, 019 | [Test] `tests/test_render.py`, `tests/test_render_views.py` | `render-image` |
 | Measure and inspect | `measure` (sizes, volume, area, distance), `inspect` (any build123d expression) | 001 | [Test] `tests/test_tools.py` | — |
 | Standard parts | `list_standard_parts`: SG90, MG996R, NEMA17 with sourced sizes, and bd_warehouse parts | 007 | [Test] `tests/test_standard.py`; doc `STANDARD_PARTS.md` | `standard-parts` |

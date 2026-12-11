@@ -24,7 +24,11 @@ history of every change.
 ## The loop
 
 1. Write or edit the model file.
-2. `run_model(path)` builds it. Read `parts` (bbox, volume, valid, closed) and `error` if there is one.
+2. `run_model(path)` builds it. No `error` means it built and the viewer shows it. Read `problems`: plain sentences
+   from the print and overlap checks of that build (a part that is not closed, with where; overlapping parts; a bed
+   that is too small); empty means none. `parts` has each part's `size`, `volume` and `mass_g`. Pass
+   `detail="full"` when you need bboxes, centers of mass or mass notes. After a `set_…` call, use `measure` for those
+   instead of repeating the write.
 3. `render_image(path, view="iso")` (also `front`, `back`, `left`, `right`, `top`, `bottom`, or a direction
    `[x, y, z]` from the model toward the eye). For an assembly, `render_image(path, explode=100)` moves the parts
    apart to show the inner ones.
@@ -41,10 +45,10 @@ history of every change.
 8. For balance or motor torque, `mass_properties(path, joints=…)` gives the center of mass and the inertia in that
    pose (an estimate, uniform density per part). Set `infill_percent` and `wall_mm` in `.instacad/printer.json`
    for a printed mass; without them the printed parts count as solid.
-9. After an assembly change, `check_interference(path)` (with `joints=…` for another pose) lists the part pairs
-   that share volume, largest first, each with `volume_mm3`. It reports parts that go into each other by more than
-   0.001 mm³, also an intended press fit. Parts that only touch, and gaps, are not reported (no clearance check).
-   Tell the user which pairs are intended.
+9. Before you say it is ready, `check(path)` (with `joints=…` for another pose) runs the print checks and the
+   overlap check in one call and lists the `problems`. Overlaps are part pairs that go into each other by more than
+   0.001 mm³ (`overlaps.pairs`, each with `volume_mm3`), also an intended press fit. Parts that only touch, and gaps, are not reported (no clearance check).
+   Tell the user which overlaps are intended.
 
 Every successful build also updates the viewer. Show it as in "Show the viewer" below.
 
@@ -176,8 +180,11 @@ not exported or printed; `ref("name")` gives it as a solid for a boolean (for ex
 
 ## Printing
 
-- `check_printable(path)` checks each printed part: valid, closed, size, and whether it fits the bed (as placed,
-  or rotated). Bought parts are skipped.
+- `check(path)` checks each printed part: valid, closed, size, and whether it fits the bed (as placed, or rotated).
+  Bought parts are skipped (`print.not_printed`). A part that is not closed gets a sentence that says where: open
+  edges are a hole in the surface; edges shared by more than two faces are shapes that meet only along a line or at
+  a point (make them overlap into one volume, or leave a gap).
+- `check_printable(path)` and `check_interference(path)` give the two halves of `check` alone, with every field.
 - `send_to_slicer(path)` exports the printed parts to one 3MF and opens it in the user's slicer.
 
 ## When something fails
@@ -192,7 +199,7 @@ not exported or printed; `ref("name")` gives it as a solid for a boolean (for ex
 User: "Make a 60 × 40 × 20 mm box with 2 mm walls and a lid, in C:\Users\me\parts."
 
 1. Write `C:\Users\me\parts\box_lid.py` with `PARAMS` for the sizes and `build` returning `{"box": …, "lid": …}`.
-2. `run_model(path="C:\\Users\\me\\parts\\box_lid.py", note="Box with lid")`. Both parts are valid and closed.
+2. `run_model(path="C:\\Users\\me\\parts\\box_lid.py", note="Box with lid")`. No error, `problems` is empty.
 3. This is the first good build: show the viewer from that result's `viewer` field (see "Show the viewer"). In the
    Codex app it opens in the in-app browser; later builds reuse that tab.
 4. `inspect(path=…, expr="[round(v, 2) for v in parts['box'].bounding_box().size]")` gives `[60.0, 40.0, 20.0]`.

@@ -109,7 +109,7 @@ def test_050_smoke_tool_set_matches_the_session_test():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     tools = mod.expected_tools()
-    assert len(tools) == 23 and {"run_model", "get_selection", "check_interference"} <= tools
+    assert len(tools) == 24 and {"run_model", "get_selection", "check_interference"} <= tools
 
 
 def test_050_r2_dockerignore_allows_only_install_inputs():

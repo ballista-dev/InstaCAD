@@ -1,6 +1,6 @@
 # 031: Compact build results, one `check` tool, a located hint for a solid that is not closed
 
-**Status:** Critiqued (Codex, 9 findings + 1 low; see the review in the private notes) · **Owner approval:** none yet · **Gates needed:** G-plugin (the skill text changes; installing the
+**Status:** Verified (unit, e2e) 2026-12-11; go/no-go met (15 %, 27 %, 13 % of the base bytes); harness check (R8) open, it needs the 0.3.0 release · Critiqued (Codex, 9 findings + 1 low), code review 2 rounds · Approved 2026-12-11 (owner: "Approve, keep both") · **Gates needed:** G-plugin (the skill text changes; installing the
 new plugin into the owner's Claude Code or Codex config)
 **Related:** overhaul plan row 031 (friction items F8, F12); 008 (print checks), 010 (viewer hint in every build
 result), 021 (interference check), 030 (bought parts). Plan rows 041 (fit check) and 047 (skill v2) build on this.
@@ -163,7 +163,7 @@ trial); summarising the log (the model's own prints are the agent's debug channe
 
 ## Open questions
 
-- NEEDS OWNER: keep `check_printable` and `check_interference` next to `check`? Recommendation: keep both this
+- Settled 2026-12-11 (owner: keep both): keep `check_printable` and `check_interference` next to `check`. Plan: keep both this
   release, with "prefer `check`" in their descriptions, and remove them in 047 (skill v2) after one release. Removing
   now saves two tool descriptions in every session but breaks any saved prompt that names them.
 
@@ -175,7 +175,8 @@ compact `run_model` text reply (UTF-8 bytes of the text content) is at most 30 %
 `run_model` over stdio (`python -m instacad.server`, as `tests/test_mcp_session.py`), viewer HTTP on, no page
 connected, the fixture files and `printer.json` as in the repo. T1 measures the base commit the same way and writes
 the three numbers into this spec before any code changes (the table above is the scratch-script number, for
-scale only). `log` bytes are reported apart. The harness token count (R8) is described, not a gate.
+scale only). Base commit `52f80a6` over stdio (T1, 2026-12-11): 8 258, 10 780 and 13 156 bytes, so the limits are
+2 477, 3 234 and 3 946 bytes. `log` bytes are reported apart. The harness token count (R8) is described, not a gate.
 
 ## Verification plan
 
@@ -188,4 +189,6 @@ scale only). `log` bytes are reported apart. The harness token count (R8) is des
 
 ## Approval record
 
-none yet
+2026-12-11 — the owner approved the spec as critiqued ("Approve, keep both"). Decision: `check_printable` and
+`check_interference` stay this release, with "prefer `check`" in their descriptions; removal is for 047. Approving
+the spec does not approve G-plugin (installing the new plugin): asked separately.

@@ -25,7 +25,7 @@ from [PyPI](https://pypi.org/project/instacad/) for you.
 so you see the progress, and your agent does not time out waiting for it:
 
 ```sh
-uvx --python 3.12 --from instacad==0.2.1 instacad-mcp --version
+uvx --python 3.12 --from instacad==0.3.0 instacad-mcp --version
 ```
 
 **2. Add it to your agent.**
@@ -58,7 +58,7 @@ Or add only the server, without the skill, and give it time to start (`startup_t
 `[mcp_servers.instacad]` in `~/.codex/config.toml`):
 
 ```sh
-codex mcp add instacad -- uvx --python 3.12 --from instacad==0.2.1 instacad-mcp
+codex mcp add instacad -- uvx --python 3.12 --from instacad==0.3.0 instacad-mcp
 ```
 
 `codex exec` (non-interactive) cannot approve tool calls yet.
@@ -67,7 +67,7 @@ codex mcp add instacad -- uvx --python 3.12 --from instacad==0.2.1 instacad-mcp
 <details>
 <summary><b>Any other MCP client</b> (stdio)</summary>
 
-The command is `uvx --python 3.12 --from instacad==0.2.1 instacad-mcp`. For example,
+The command is `uvx --python 3.12 --from instacad==0.3.0 instacad-mcp`. For example,
 in a client that reads `mcpServers`:
 
 ```json
@@ -75,7 +75,7 @@ in a client that reads `mcpServers`:
   "mcpServers": {
     "instacad": {
       "command": "uvx",
-      "args": ["--python", "3.12", "--from", "instacad==0.2.1", "instacad-mcp"]
+      "args": ["--python", "3.12", "--from", "instacad==0.3.0", "instacad-mcp"]
     }
   }
 }
@@ -121,7 +121,7 @@ The URL holds a random token. The server listens on 127.0.0.1 only.
 | `history`, `undo`, `redo`, `restore` | The snapshot tree of every change |
 | `list_standard_parts` | SG90, MG996R, NEMA17 and bd_warehouse parts |
 | `import_file`, `set_reference` | STEP as editable solids, STL as a placed reference |
-| `check_printable`, `check_interference`, `send_to_slicer` | Print checks; overlapping parts; a 3MF of the printed parts in your slicer |
+| `check`, `check_printable`, `check_interference`, `send_to_slicer` | Print checks and overlapping parts in one call (or each alone); a 3MF of the printed parts in your slicer |
 | `doctor` | Checks the environment and the viewer |
 
 The model file format: [`docs/MODEL_FORMAT.md`](https://github.com/ballista-dev/InstaCAD/blob/main/docs/MODEL_FORMAT.md).

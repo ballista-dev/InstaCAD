@@ -68,7 +68,8 @@ async def test_tool_list_and_image_content():
         assert tools == {"run_model", "render_image", "measure", "inspect", "export", "doctor", "open_viewer",
                          "get_selection", "history", "undo", "redo", "restore", "set_params", "set_placement",
                          "set_joints", "list_standard_parts", "import_file", "set_reference",
-                         "check_printable", "send_to_slicer", "bom", "mass_properties", "check_interference"}
+                         "check_printable", "send_to_slicer", "bom", "mass_properties", "check_interference",
+                         "check"}
         # 014 R7 through MCP: no coercion of true or "50" (code review 1).
         for bad in (True, "50"):
             r = await c.call_tool("render_image", {"path": str(EXAMPLES / "bracket.py"), "explode": bad})

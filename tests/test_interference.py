@@ -292,14 +292,14 @@ async def test_r4a_scene_equals_tool(tmp_path, _shared):
     assert scene_pairs()["pairs"][0]["volume_mm3"] == pytest.approx(200, abs=0.001)
 
 
-def isolated(name: str) -> None:
-    """Run `_iso_<name>()` of this file in a fresh Python: it builds shapes, and OCP must never load here."""
+def isolated(name: str, module: str = "test_interference") -> None:
+    """Run `_iso_<name>()` of `module` in a fresh Python: it builds shapes, and OCP must never load here."""
     import subprocess
     import sys
 
     tests = Path(__file__).parent
     code = (f"import sys; sys.path[:0] = [{str(tests)!r}, {str(tests.parent)!r}]\n"
-            f"import test_interference as t\nt._iso_{name}()\nprint('ok')")
+            f"import {module} as t\nt._iso_{name}()\nprint('ok')")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300,
                          cwd=tests.parent)
     assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr

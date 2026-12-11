@@ -41,6 +41,17 @@ def _redirect_output(log_path: str) -> None:
     sys.stderr = open(2, "w", encoding="utf-8", errors="replace", buffering=1, closefd=False)
 
 
+def _fresh_logging() -> None:
+    """031 R3: Python logging as in a fresh interpreter. The spawn child imports the server's main module again, and
+    the MCP SDK configures the root logger at INFO there, so build123d's INFO records would fill `log`."""
+    import logging
+
+    root = logging.getLogger()
+    for h in root.handlers[:]:
+        root.removeHandler(h)
+    root.setLevel(logging.WARNING)
+
+
 class _Fail(Exception):
     def __init__(self, code: str, message: str, line: int | None = None):
         self.error = {"code": code, "message": message}
@@ -491,12 +502,74 @@ def reference_meshes(used: int = 0) -> list:
     return out
 
 
+def closed_hint(shape) -> dict | None:
+    """031 R5: where a part is not closed. Counts the edges with one face (open) and with more than two (shared), as
+    build123d's is_manifold sees them, and the box around those edges. None if none is found or the scan fails."""
+    if getattr(shape, "wrapped", None) is None:  # no OCC topology to scan (and no CAD import for it)
+        return None
+    try:
+        from build123d import Edge
+        from build123d.topology import shape_core as sc
+
+        open_edges = shared = 0
+        lo, hi = [float("inf")] * 3, [float("-inf")] * 3
+        for top in sc.get_top_level_topods_shapes(shape.wrapped):
+            m = sc.IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+            sc.TopExp.MapShapesAndAncestors_s(top, sc.ta.TopAbs_EDGE, sc.ta.TopAbs_FACE, m)
+            for i in range(1, m.Extent() + 1):
+                faces = m.FindFromIndex(i).Extent()
+                if faces == 2:
+                    continue
+                edge = sc.TopoDS.Edge(m.FindKey(i))
+                v0, v1 = sc.TopoDS_Vertex(), sc.TopoDS_Vertex()
+                sc.TopExp.Vertices_s(edge, v0, v1)
+                if v0.IsNull() and v1.IsNull() and v0.IsSame(v1):
+                    continue  # degenerate, as is_manifold skips it
+                if faces == 1:
+                    open_edges += 1
+                elif faces > 2:
+                    shared += 1
+                else:
+                    continue  # an edge with no face (a loose wire) is not a hole in a surface
+                bb = Edge(edge).bounding_box()
+                lo = [min(a, b) for a, b in zip(lo, bb.min)]
+                hi = [max(a, b) for a, b in zip(hi, bb.max)]
+        if not open_edges + shared:
+            return None
+        return {"open_edges": open_edges, "shared_edges": shared,
+                "near": {"min": _round_vec(lo, 2), "max": _round_vec(hi, 2)}}
+    except Exception:
+        return None  # R5.c: the check goes on with today's sentence
+
+
+def _xyz(v) -> str:
+    return "(" + ", ".join(f"{x:g}" for x in v) + ")"
+
+
+def closed_text(name: str, hint: dict | None) -> str:
+    """031 R5: one sentence for a part that is not closed; today's sentence when there is no hint."""
+    if not hint:
+        return f"{name} is not closed (it has holes in its surface)"
+    what = []
+    if hint["open_edges"]:
+        what.append(f"{hint['open_edges']} open edge(s): the surface has a hole there")
+    if hint["shared_edges"]:
+        what.append(f"{hint['shared_edges']} edge(s) shared by more than two faces: shapes meet only along a line or "
+                    "at a point there; make them overlap into one volume, or leave a gap")
+    near = hint["near"]
+    return f"{name} is not closed, near {_xyz(near['min'])} to {_xyz(near['max'])} mm: {'; '.join(what)}"
+
+
 def op_build(parts: dict, args: dict) -> dict:
-    out = {"parts": [
-        {"name": n, "bbox": _bbox(s), "volume": _volume(s), "solids": len(s.solids()),
-         "valid": s.is_valid, "closed": s.is_manifold}
-        for n, s in parts.items()
-    ]}
+    out = {"parts": []}
+    for n, s in parts.items():
+        row = {"name": n, "bbox": _bbox(s), "volume": _volume(s), "solids": len(s.solids()),
+               "valid": s.is_valid, "closed": s.is_manifold}
+        if not row["closed"]:
+            hint = closed_hint(s)
+            if hint:
+                row["not_closed"] = hint
+        out["parts"].append(row)
     if args.get("mesh"):
         # For the viewer: the meshes of this same build, so the server never builds twice (001 review, 9).
         out["meshes"] = [mesh_part(s, hints=True) for s in parts.values()]
@@ -751,7 +824,10 @@ def check_parts(parts: dict, standard: dict, bed, info: dict | None = None) -> d
             if not row["valid"]:
                 messages.append(f"{n} is not a valid solid")
             if not row["closed"]:
-                messages.append(f"{n} is not closed (it has holes in its surface)")
+                hint = closed_hint(s)
+                if hint:
+                    row["not_closed"] = hint
+                messages.append(closed_text(n, hint))
             if row["fits_bed"] == "no":
                 messages.append(f"{n} ({_bed_text(size)}) does not fit the {_bed_text(bed)} bed in any orientation")
             elif row["fits_bed"] == "rotated":
@@ -956,8 +1032,12 @@ def interference(parts: dict, names=None, scene: bool = False) -> tuple[dict, li
     found = _by_volume(found, index)
     pairs = [{"parts": [a, b], "volume_mm3": round(volume, 3), "bbox": bbox} for volume, a, b, _, bbox in found]
     in_pairs = {n for pair in candidates for n in pair}
-    warnings = [f"{n} is not a valid closed solid: its shared volumes may be wrong"
-                for n in order if n in in_pairs and not (parts[n].is_valid and parts[n].is_manifold)]
+    warnings = []
+    for n in order:
+        if n in in_pairs and not (parts[n].is_valid and parts[n].is_manifold):
+            w = f"{n} is not a valid closed solid: its shared volumes may be wrong"
+            hint = None if parts[n].is_manifold else closed_hint(parts[n])
+            warnings.append(w + (f". {closed_text(n, hint)}" if hint else ""))
     return {"pairs": pairs, "pairs_total": total, "pairs_tested": len(candidates), "failed": failed,
             "part_warnings": warnings}, [f[3] for f in found]
 
@@ -1012,15 +1092,23 @@ def op_check_interference(parts: dict, args: dict) -> dict:
     return interference(parts, names)[0]
 
 
+def op_check_all(parts: dict, args: dict) -> dict:
+    """031 R6: the print checks (zero pose) and the overlap check (posed parts) from one model load."""
+    overlaps = op_check_interference(parts, args)
+    return {"print": check_parts(args["_zero"], args["_standard"], args["bed"], args["_part_info"]),
+            "overlaps": overlaps}
+
+
 NO_MODEL = {"doctor", "probe"}
 OPERATIONS = {"probe": op_probe, "check": op_check, "slicer": op_slicer, "build": op_build, "measure": op_measure, "inspect": op_inspect, "export": op_export,
               "render": op_render, "doctor": op_doctor, "mass_properties": op_mass_properties,
-              "check_interference": op_check_interference}
+              "check_interference": op_check_interference, "check_all": op_check_all}
 
 
 def main(conn, log_path: str) -> None:
     """Spawn target: import, say "ready", serve one request."""
     _redirect_output(log_path)
+    _fresh_logging()
     import_error = None
     try:
         if os.environ.get(FAIL_IMPORT_ENV):

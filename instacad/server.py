@@ -9,6 +9,7 @@ import secrets
 import shutil
 import sys
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -26,6 +27,7 @@ from instacad import viewer_server as viewer
 from instacad.render import STYLES, VIEWS
 from instacad.params import (ModelError, parse_model, rewrite_joint_values, rewrite_params, rewrite_placements,
                              rewrite_references)
+from instacad.worker import closed_text  # no CAD import at module level
 from instacad.runner import (DEFAULT_MAX_RESULT_BYTES, DEFAULT_TIMEOUT, IMPORT_TMP_PREFIX, Runner, check_timeout,
                              file_revision)
 
@@ -71,7 +73,7 @@ Revision = Annotated[str | None, Field(description="Fail with stale_revision if 
 
 
 def _reply(out: dict, image: bytes | list[bytes] | None = None) -> CallToolResult:
-    content = [TextContent(type="text", text=json.dumps(out, indent=1))]
+    content = [TextContent(type="text", text=json.dumps(out, separators=(",", ":")))]  # 031 R4
     for png in [image] if isinstance(image, bytes) else image or []:
         content.append(ImageContent(type="image", data=base64.b64encode(png).decode(), mime_type="image/png"))
     return CallToolResult(content=content, structured_content=out, is_error="error" in out)
@@ -90,6 +92,121 @@ def _with_viewer(out: dict) -> CallToolResult:
     st = viewer.state
     out["viewer"] = {"url": st.url, "connected": st.running and st.connected, "hint": VIEWER_HINT}
     return _reply(out)
+
+
+# ---- 031: compact build results ----
+
+# Any, not str: the server answers a bad value with its own `params` error (R1); the schema still says the two values.
+Detail = Annotated[Any, Field(description='"compact" (default: sizes, masses, problems) or "full" (every field: '
+                                          'bbox, centers of mass, mass notes, labels)',
+                              json_schema_extra={"type": "string", "enum": ["compact", "full"]})]
+DETAILS = ("compact", "full")
+# Set by a build tool for its own call; _result fills it. Viewer HTTP calls never set it, so nothing reaches them.
+_SCENE_CHECKS: ContextVar[dict | None] = ContextVar("instacad_scene_checks", default=None)
+
+
+def _round(x, d: int):
+    return None if x is None else round(float(x), d) + 0.0  # + 0.0 turns -0.0 into 0.0
+
+
+def _compact_part(p: dict) -> dict:
+    row = {"name": p["name"], "size": [_round(x, 2) for x in p["bbox"]["size"]], "volume": _round(p["volume"], 1)}
+    for key in ("mass_g", "printed_mass_g"):
+        if p.get(key) is not None:
+            row[key] = p[key]
+    if p.get("kind", "printed") != "printed":
+        row["kind"] = p["kind"]
+    if p.get("solids", 1) != 1:
+        row["solids"] = p["solids"]
+    for key in ("valid", "closed"):
+        if p.get(key) is False:
+            row[key] = False
+    if p.get("standard"):
+        row["standard"] = p["standard"]
+    return row
+
+
+def bed_warnings(warnings: list) -> list:
+    """The printer.json warnings that changed this call's print checks: a bad bed and the default used instead."""
+    return [w for w in warnings if "bad bed" in w]
+
+
+def problems_of(checks: dict | None, overlaps: dict | None, parts: list | None = None) -> tuple[list, dict]:
+    """031 R3a: plain sentences for the part rows (valid, closed, with where: R5), the print checks and the overlap
+    check, and their one-line summary. A part's topology is said once, from its own row."""
+    problems, summary, topo = [], {}, set()
+    for p in parts or []:
+        if p.get("valid") is False:
+            problems.append(f"{p['name']} is not a valid solid")
+            topo.add(p["name"])
+        if p.get("closed") is False:
+            problems.append(closed_text(p["name"], p.get("not_closed")))
+            topo.add(p["name"])
+
+    def own(sentence: str) -> bool:  # about a part already said above
+        return any(sentence.startswith(f"{n} is not ") for n in topo)
+
+    if checks is not None:
+        messages = checks.get("messages", [])
+        problems += [m for m in messages if not own(m)]
+        problems += bed_warnings(checks.get("warnings", []))  # a bad printer.json bed and the default used
+        if checks.get("message") == "nothing to print":
+            problems.append("nothing to print: every part is bought")
+            summary["print"] = "nothing to print"
+        else:
+            summary["print"] = len(messages) or "ok"
+    if overlaps is not None:
+        if "skipped" in overlaps:
+            problems.append(f"overlap check skipped: {overlaps['skipped']} (call check)")
+            summary["overlaps"] = {"skipped": overlaps["skipped"]}
+        else:
+            for pair in overlaps.get("pairs", []):
+                a, b = pair["parts"]
+                problems.append(f"{a} and {b} overlap by {pair['volume_mm3']:g} mm³")
+            for f in overlaps.get("failed", []):
+                a, b = f["parts"]
+                problems.append(f"{a} and {b} not checked for overlap: {f['message']}")
+            for w in overlaps.get("part_warnings", []):  # the topology is said above; keep the warning itself
+                name = next((n for n in topo if w.startswith(f"{n} is not ")), None)
+                problems.append(f"{name}: its overlap volumes may be wrong" if name else w)
+            n, failed = len(overlaps.get("pairs", [])), len(overlaps.get("failed", []))
+            summary["overlaps"] = {"pairs": n, "incomplete": failed} if failed else n
+    return problems, summary
+
+
+def compact(out: dict, scene: dict) -> dict:
+    """031 R2: shorten the parts, name the references, add problems and checks; every other field as it is."""
+    if "error" in out or "parts" not in out:
+        return out
+    out = dict(out)
+    problems, summary = problems_of(scene.get("checks"), scene.get("interference"), out["parts"])
+    out["parts"] = [_compact_part(p) for p in out["parts"]]
+    if "references" in out:
+        out["references"] = [r["name"] for r in out["references"]]
+    out["problems"] = problems
+    out["checks"] = summary
+    return out
+
+
+def _detail_error(detail) -> dict | None:
+    if not isinstance(detail, str) or detail not in DETAILS:
+        return {"log": "", "error": {"code": "params",
+                                     "message": f'detail must be "compact" or "full", got {detail!r}'}}
+    return None
+
+
+async def _build_reply(detail, make) -> CallToolResult:
+    """031 R1: check detail before anything runs, run the build tool, shape its reply."""
+    bad = _detail_error(detail)
+    if bad:
+        return _with_viewer(bad)
+    scene: dict = {}
+    token = _SCENE_CHECKS.set(scene)
+    try:
+        out = await make()
+    finally:
+        _SCENE_CHECKS.reset(token)
+    return _with_viewer(compact(out, scene) if detail == "compact" else out)
 
 
 Note = Annotated[str | None, Field(max_length=hist.LABEL_MAX,
@@ -162,6 +279,9 @@ def _result(out: dict) -> dict | None:
             info["checks"] = out.pop("checks", None)
             info["interference"] = out.pop("interference", None)  # 021 R4: the scene only, not the tool reply
             info["bom"] = out.pop("bom", None)  # 013 R4: the BOM of this same build
+            sink = _SCENE_CHECKS.get()  # 031 R3a: the tool reply summarises the checks of this same build
+            if sink is not None:
+                sink.update(checks=info["checks"], interference=info["interference"])
             # 005 R6: per part its pose F (row-major 4x4), per joint the parts it moves.
             names = [p["name"] for p in out["parts"]]
             poses = joints_mod.pose_matrices(names, defs, info.get("joints") or {}) if defs else {}
@@ -203,13 +323,16 @@ async def _build_and_publish(path, params, timeout, expect_revision, note=None, 
 @mcp.tool()
 async def run_model(path: ModelPath, params: Params = None, timeout: Timeout = DEFAULT_TIMEOUT,
                     expect_revision: Revision = None, note: Note = None, joints: Joints = None,
-                    ctx: Context | None = None) -> CallToolResult:
-    """Build a model file. Returns per part: name, bbox (mm), volume (mm^3), solid count, valid, closed;
-    plus revision, effective params and the model's log. Errors come back as {code, message, line?}.
+                    detail: Detail = "compact", ctx: Context | None = None) -> CallToolResult:
+    """Build a model file. Compact by default: per part name, size (mm), volume (mm^3), mass_g, and fields that
+    are not the usual case; problems (plain sentences from the print and overlap checks of this build; empty when
+    none) and checks (their summary); revision, effective params and the model's log. detail="full" gives every
+    field (bbox, centers of mass, mass notes). No error field means it built. Errors come back as
+    {code, message, line?}.
     A successful build is also shown in the viewer (see open_viewer). Every call first records the file in the
     model's history if it changed (see history, undo)."""
     _note_client(ctx)
-    return _with_viewer(await _build_and_publish(path, params, timeout, expect_revision, note, joints))
+    return await _build_reply(detail, lambda: _build_and_publish(path, params, timeout, expect_revision, note, joints))
 
 
 async def move_history(path, op: str, node_id: str | None = None, guard=None,
@@ -362,34 +485,36 @@ Vec3 = Annotated[list[float] | None, Field(description="Three numbers [x, y, z];
 async def set_params(path: ModelPath,
                      values: Annotated[dict[str, Any], Field(description='New PARAMS values, e.g. {"width": 70}')],
                      note: Note = None, timeout: Timeout = DEFAULT_TIMEOUT,
-                     expect_revision: Revision = None) -> CallToolResult:
+                     expect_revision: Revision = None, detail: Detail = "compact") -> CallToolResult:
     """Write new PARAMS values into the model file (only those value bytes change), record a history step,
     rebuild with no overrides and show it. Values are checked against the PARAMS types and the PARAMS_META ranges
     and choices first; a bad value writes nothing. Returns the run_model result."""
-    return _with_viewer(await write_params(path, values, "agent", note, timeout=timeout,
-                                           expect_revision=expect_revision))
+    return await _build_reply(detail, lambda: write_params(path, values, "agent", note, timeout=timeout,
+                                                           expect_revision=expect_revision))
 
 
 @mcp.tool()
 async def set_placement(path: ModelPath, part: Annotated[str, Field(description="Part name")],
                         move: Vec3 = None, rotate: Vec3 = None, scale: Vec3 = None, note: Note = None,
-                        timeout: Timeout = DEFAULT_TIMEOUT, expect_revision: Revision = None) -> CallToolResult:
+                        timeout: Timeout = DEFAULT_TIMEOUT, expect_revision: Revision = None,
+                        detail: Detail = "compact") -> CallToolResult:
     """Place a part: move (mm), rotate (degrees about the fixed X, then Y, then Z axes through the part's bbox
     center) and scale (factors > 0, about that center). Writes PLACEMENTS in the model file (omitted fields keep
     their value; the identity removes the entry), records a history step, rebuilds and shows it."""
-    return _with_viewer(await write_placement(path, part, move, rotate, scale, "agent", note, timeout=timeout,
-                                              expect_revision=expect_revision))
+    return await _build_reply(detail, lambda: write_placement(path, part, move, rotate, scale, "agent", note,
+                                                              timeout=timeout, expect_revision=expect_revision))
 
 
 @mcp.tool()
 async def set_joints(path: ModelPath,
                      values: Annotated[dict[str, Any], Field(description='New JOINTS values, e.g. {"shoulder": 45} '
                                                                            '(hinge degrees, slider mm)')],
-                     note: Note = None, timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
+                     note: Note = None, timeout: Timeout = DEFAULT_TIMEOUT,
+                     detail: Detail = "compact") -> CallToolResult:
     """Write new JOINTS values into the model file (only those value bytes change), record a history step,
     rebuild with no overrides and show it. The whole request is checked first (unknown joint, fixed joint, not a
     number, outside min..max); any break writes nothing. Returns the run_model result."""
-    return _with_viewer(await write_joints(path, values, "agent", note, timeout=timeout))
+    return await _build_reply(detail, lambda: write_joints(path, values, "agent", note, timeout=timeout))
 
 
 @mcp.tool()
@@ -410,25 +535,25 @@ async def history(path: ModelPath) -> CallToolResult:
 
 
 @mcp.tool()
-async def undo(path: ModelPath, timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
+async def undo(path: ModelPath, timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
     """Write the previous history step back to the model file, rebuild it (no params overrides) and show it.
     Returns the run_model result plus head. An unrecorded change on disk is recorded first, so nothing is lost."""
-    return _with_viewer(await move_history(path, "undo", timeout=timeout))
+    return await _build_reply(detail, lambda: move_history(path, "undo", timeout=timeout))
 
 
 @mcp.tool()
-async def redo(path: ModelPath, timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
+async def redo(path: ModelPath, timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
     """Go forward to the step that undo came from (else the newest later step), rebuild and show it.
     Returns the run_model result plus head."""
-    return _with_viewer(await move_history(path, "redo", timeout=timeout))
+    return await _build_reply(detail, lambda: move_history(path, "redo", timeout=timeout))
 
 
 @mcp.tool()
 async def restore(path: ModelPath, id: Annotated[str, Field(description="Node id from history")],
-                  timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
+                  timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
     """Write any history step (also one on an undone branch) back to the model file, rebuild and show it.
     Returns the run_model result plus head."""
-    return _with_viewer(await move_history(path, "restore", id, timeout=timeout))
+    return await _build_reply(detail, lambda: move_history(path, "restore", id, timeout=timeout))
 
 
 def _viewer_down_error() -> dict:
@@ -444,24 +569,28 @@ def _viewer_down() -> CallToolResult:
 @mcp.tool()
 async def open_viewer(path: Annotated[str | None, Field(description="Model file to build and show (optional)")] = None,
                       params: Params = None, timeout: Timeout = DEFAULT_TIMEOUT, joints: Joints = None,
-                      ctx: Context | None = None) -> CallToolResult:
+                      detail: Detail = "compact", ctx: Context | None = None) -> CallToolResult:
     """Return the localhost URL of the 3D viewer. In the Codex app, show it in the in-app browser once per task
     and reuse that tab after; elsewhere give the user the URL (see viewer.hint). Do not call this only for the URL:
     run_model and the other build results already carry viewer.url. With path: build that model first and show
     it. The viewer then follows every successful run_model. Returns {url, port, model_path, revision, generation,
     viewer}. The server does not open a browser itself."""
     _note_client(ctx)
-    if not viewer.state.running:
-        return _with_viewer(_viewer_down_error())
-    out: dict = {}
-    if path is not None:
-        out = await _build_and_publish(path, params, timeout, None, joints=joints)
-        if "error" in out:
-            return _with_viewer(out)
-    scene = viewer.state.scene
-    return _with_viewer({**out, "url": viewer.state.url, "port": viewer.state.port,
-                         "model_path": scene["model_path"] if scene else None,
-                         "revision": scene["revision"] if scene else None, "generation": viewer.state.generation})
+
+    async def make() -> dict:
+        if not viewer.state.running:
+            return _viewer_down_error()
+        out: dict = {}
+        if path is not None:
+            out = await _build_and_publish(path, params, timeout, None, joints=joints)
+            if "error" in out:
+                return out
+        scene = viewer.state.scene
+        return {**out, "url": viewer.state.url, "port": viewer.state.port,
+                "model_path": scene["model_path"] if scene else None,
+                "revision": scene["revision"] if scene else None, "generation": viewer.state.generation}
+
+    return await _build_reply(detail, make)
 
 
 @mcp.tool()
@@ -613,6 +742,17 @@ async def mass_properties(path: ModelPath, params: Params = None,
     return _reply(out)
 
 
+def _pair_parts(parts):
+    """The `parts` argument of the overlap check (021): a non-empty list of names, duplicates dropped."""
+    if parts is None:
+        return None
+    if not isinstance(parts, list) or not all(isinstance(n, str) for n in parts):
+        raise ModelError("params", f"parts must be a list of part names, got {parts!r}")
+    if not parts:
+        raise ModelError("params", "parts is empty: give part names or leave it out")
+    return list(dict.fromkeys(parts))
+
+
 @mcp.tool()
 async def check_interference(path: ModelPath, params: Params = None,
                              parts: Annotated[Any, Field(description="Only pairs with at least one of these parts "
@@ -622,13 +762,11 @@ async def check_interference(path: ModelPath, params: Params = None,
     """Interference check (spec 021) in the built pose (placements, joints; use joints to try a pose). pairs: the
     part pairs that share more than 0.001 mm³, largest first, each {parts, volume_mm3, bbox}. Also pairs_total,
     pairs_tested (bounding boxes meet), failed ({parts, message}: not checked), part_warnings. Parts that only touch
-    are not reported; references are not checked."""
-    if parts is not None:
-        if not isinstance(parts, list) or not all(isinstance(n, str) for n in parts):
-            return _error("params", f"parts must be a list of part names, got {parts!r}")
-        if not parts:
-            return _error("params", "parts is empty: give part names or leave it out")
-        parts = list(dict.fromkeys(parts))
+    are not reported; references are not checked. Prefer check (print and overlaps in one call)."""
+    try:
+        parts = _pair_parts(parts)
+    except ModelError as e:
+        return _error(e.code, e.message)
     out = await _run(path, params, timeout, expect_revision, "check_interference", {"parts": parts}, joints=joints)
     if "error" not in out:
         out.setdefault("joints", {})  # R1: the effective joint values, also for a model with no joints
@@ -909,12 +1047,12 @@ async def import_file(path: ModelPath,
                                                                 "([A-Za-z0-9_-]+; default from the file name)")] = None,
                       mode: Annotated[str, Field(description='"auto" (STEP: solid, STL: reference), "solid" or '
                                                              '"reference"')] = "auto",
-                      timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
+                      timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
     """Copy a STEP or STL file into <model dir>/imports/ (never over an existing file) after the worker reads it.
     solid: use step("imports/x.step") or mesh("imports/x.stl") in build (from instacad.model). reference: InstaCAD
     adds a REFERENCES entry (shown gray in the viewer, never exported or printed) and rebuilds; ref("x") gives it
     as a placed solid, e.g. to subtract. Returns {imported, kind, solids or triangles, closed, bbox, snippet}."""
-    return _with_viewer(await import_into(path, file, name, mode, timeout))
+    return await _build_reply(detail, lambda: import_into(path, file, name, mode, timeout))
 
 
 async def write_reference(path, name, move=None, rotate=None, scale=None, author: str = "agent",
@@ -933,10 +1071,11 @@ async def write_reference(path, name, move=None, rotate=None, scale=None, author
 @mcp.tool()
 async def set_reference(path: ModelPath, name: Annotated[str, Field(description="Reference name in REFERENCES")],
                         move: Vec3 = None, rotate: Vec3 = None, scale: Vec3 = None, note: Note = None,
-                        timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
+                        timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
     """Place a reference like set_placement places a part (move mm, rotate degrees X then Y then Z about its bbox
     center, scale). Writes only that REFERENCES entry, records a history step, rebuilds and shows it."""
-    return _with_viewer(await write_reference(path, name, move, rotate, scale, "agent", note, timeout=timeout))
+    return await _build_reply(detail, lambda: write_reference(path, name, move, rotate, scale, "agent", note,
+                                                              timeout=timeout))
 
 
 # ---- 008: print checks and send to slicer ----
@@ -960,7 +1099,8 @@ async def check_printable(path: ModelPath, params: Params = None,
                           part: Annotated[str | None, Field(description="Only this part (default all)")] = None,
                           bed: Bed = None, timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
     """Print checks in the zero pose (placements apply, joints do not): per part printed (false for bought parts:
-    PART_INFO kind bought, or a standard part with no kind), valid, closed, solids, size, volume, fits_bed (yes, rotated or no); ok and plain messages."""
+    PART_INFO kind bought, or a standard part with no kind), valid, closed, solids, size, volume, fits_bed (yes, rotated or no); ok and plain messages.
+    Prefer check (print and overlaps in one call)."""
     model = Path(path).resolve()
     try:
         b, warnings = _bed(model, bed)
@@ -969,6 +1109,47 @@ async def check_printable(path: ModelPath, params: Params = None,
     out = await _run(model, params, timeout, None, "check", {"bed": b, "part": part, "pose": "zero"})
     out.pop("joints", None)
     out["warnings"] = out.get("warnings", []) + warnings
+    return _reply(out)
+
+
+@mcp.tool()
+async def check(path: ModelPath, params: Params = None, joints: Joints = None,
+                parts: Annotated[Any, Field(description="Overlaps: only pairs with at least one of these parts "
+                                                        "(default all pairs)")] = None,
+                bed: Bed = None, expect_revision: Revision = None, timeout: Timeout = DEFAULT_TIMEOUT,
+                detail: Detail = "compact") -> CallToolResult:
+    """Is it ready? Print checks (zero pose: placements apply, joints do not; bought parts are skipped) and the
+    overlap check (the built pose; joints tries another) in one call. Compact: problems (plain sentences, empty
+    when none), print {ok, bed, not_printed}, overlaps {pairs [{parts, volume_mm3}], pairs_tested, failed,
+    part_warnings}, revision, params, joints, warnings. detail="full": print and overlaps as check_printable and
+    check_interference give them."""
+    bad = _detail_error(detail)
+    if bad:
+        return _reply(bad)
+    model = Path(path).resolve()
+    try:
+        names = _pair_parts(parts)
+        b, warnings = _bed(model, bed)
+    except ModelError as e:
+        return _error(e.code, e.message)
+    if bed is not None:  # this call's bed: a bad saved bed was not used
+        warnings = [w for w in warnings if "bad bed" not in w]
+    out = await _run(model, params, timeout, expect_revision, "check_all", {"bed": b, "parts": names}, joints=joints)
+    if "error" in out:
+        return _reply(out)
+    out.setdefault("joints", {})
+    out["warnings"] = out.get("warnings", []) + warnings
+    if detail == "full":
+        return _reply(out)
+    pr, ov = out["print"], out["overlaps"]
+    out["problems"] = problems_of({**pr, "warnings": warnings}, ov, pr["parts"])[0]
+    out["print"] = {"ok": pr["ok"], "bed": pr["bed"],
+                    "not_printed": [r["name"] for r in pr["parts"] if not r["printed"]]}
+    if pr.get("message") == "nothing to print":
+        out["print"]["nothing_to_print"] = True
+    out["overlaps"] = {"pairs": [{"parts": p["parts"], "volume_mm3": p["volume_mm3"]} for p in ov["pairs"]],
+                       "pairs_tested": ov["pairs_tested"], "failed": ov["failed"],
+                       "part_warnings": ov["part_warnings"]}
     return _reply(out)
 
 

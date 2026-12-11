@@ -83,7 +83,8 @@ Each rule has its evidence. Labels are from `AGENTS.md`.
    revision.
 6. If the user changed a value between steps 4 and 5, the agent's write gets `stale_revision`. The agent reads the
    file again and repeats the change.
-7. The user calls `check_printable` and `send_to_slicer`. The 3MF opens in the slicer.
+7. The agent calls `check` (print checks and overlaps, with `problems`), then `send_to_slicer`. The 3MF opens in
+   the slicer.
 
 ## Compared with a typed-operation CAD
 

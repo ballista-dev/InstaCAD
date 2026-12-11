@@ -126,13 +126,14 @@ async def test_r5a_set_params_in_a_real_session(box_lid):
                                    env={**os.environ, "INSTACAD_VIEWER_PORTS": "47844-47847"})
     async with Client(params) as c:
         first = (await c.call_tool("run_model", {"path": str(box_lid)})).structured_content
-        r = await c.call_tool("set_params", {"path": str(box_lid), "values": {"width": 70}})
+        r = await c.call_tool("set_params", {"path": str(box_lid), "values": {"width": 70}, "detail": "full"})
         out = r.structured_content
         assert not r.is_error and out["revision"] != first["revision"]
         assert bbox(out, "box")["size"][0] == pytest.approx(70)
         t = (await c.call_tool("history", {"path": str(box_lid)})).structured_content
         assert (t["nodes"][-1]["label"], t["nodes"][-1]["author"]) == ("width 60.0 → 70.0", "agent")
-        r = await c.call_tool("set_placement", {"path": str(box_lid), "part": "lid", "move": [0, 0, 25]})
+        r = await c.call_tool("set_placement", {"path": str(box_lid), "part": "lid", "move": [0, 0, 25],
+                                                "detail": "full"})
         assert not r.is_error and bbox(r.structured_content, "lid")["min"][2] == pytest.approx(17 + 25)
 
 

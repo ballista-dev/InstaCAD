@@ -6,7 +6,7 @@
         "--python",
         "3.12",
         "--from",
-        "instacad==0.2.1",
+        "instacad==0.3.0",
         "instacad-mcp"
       ]
     }

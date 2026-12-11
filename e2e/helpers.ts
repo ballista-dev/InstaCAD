@@ -14,7 +14,13 @@ cpSync(join(ROOT, 'tests', 'fixtures'), FIXTURES, { recursive: true });
 const CONTROL = 'http://127.0.0.1:47890';
 const AUTH = { 'X-Control-Token': process.env.INSTACAD_E2E_TOKEN ?? '' };
 
+// Spec 031: build tools reply compact by default. The e2e tests check the viewer and read full fields (bbox, center
+// of mass) as scaffolding, so they ask for the full result unless a test sets detail itself.
+const BUILD_TOOLS = new Set(['run_model', 'open_viewer', 'set_params', 'set_placement', 'set_joints', 'set_reference',
+  'import_file', 'undo', 'redo', 'restore']);
+
 export async function call(name: string, args: Record<string, unknown> = {}) {
+  if (BUILD_TOOLS.has(name) && !('detail' in args)) args = { ...args, detail: 'full' };
   const r = await fetch(`${CONTROL}/call`, {
     method: 'POST', headers: { ...AUTH, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, arguments: args }),
