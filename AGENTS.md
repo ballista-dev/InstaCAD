@@ -47,3 +47,17 @@ Read by the agent-skills skills. Format: PROFILE.md in the agent-skills repo.
 | [Code] | Read in the code (cite `path:line`) |
 | [Test] | Shown by a passing test (name the test and the command) |
 | [Live] | Seen in a real Claude Code or Codex session (date and how) |
+
+## Agent rules
+
+- **Public repo.** This repo is public. Never commit a person's name, email, local paths (`C:\Users\<name>\…`) or
+  machine names; write `%USERPROFILE%` or "the owner". Before every push, scan the staged diff for them. Process
+  notes (ledgers, reviews, owner questions) go to `.private/` (see the profile above), never to the public tree.
+- **Test runs.** Run the full pytest and Playwright suites one at a time, never in parallel with each other or with
+  another heavy job (browser crashes and timeouts follow). Do not edit tracked files while a full suite runs: pytest
+  workers import `instacad/` fresh and the e2e server serves the viewer from disk. A test that fails only in a full
+  run is rerun alone with `--repeat-each=3` before it is called flaky.
+- **Releases.** Follow `docs/RELEASING.md` (tag first, PyPI, then `main`, then the MCP Registry).
+- **`main` stays green.** The `docker` workflow (spec 050) must pass on `main`: Glama rebuilds from it.
+- **External facts.** A requirement of an outside service (PyPI, GitHub, Glama, a registry) is stated only after it
+  was read on that service's page or seen live; otherwise mark it Unverified.

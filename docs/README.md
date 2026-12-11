@@ -23,6 +23,7 @@ what is built and gives its evidence.
 | Topic | File or folder |
 |---|---|
 | Architecture in full | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| Releasing: tag, PyPI, `main`, MCP Registry | [`RELEASING.md`](RELEASING.md) |
 | Specs, one per feature, with status | [`specs/README.md`](specs/README.md) |
 | Owner decisions, Codex reviews, session records, mocks, research | Private notes, not in this repo (see `AGENTS.md`) |
 

@@ -51,6 +51,10 @@ Claude Code asks.
 The public marketplace in `.claude-plugin/`, `.agents/plugins/` and `plugins/instacad/` is generated: change the
 templates in `plugin/templates/` and run `uv run python scripts/plugins.py build --public` (spec 032).
 
+## Releases
+
+See [`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## Where things are
 
 | Path | Contents |
