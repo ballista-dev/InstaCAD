@@ -12,7 +12,7 @@ Ordered by dependency. Check a box only after its verification has run.
   - Files: `.github/workflows/tests.yml`, `instacad/printing.py`, `tests/test_printing.py`
 - [x] **T4** README, classifiers, release check (R5, R6 text, R7)
   - Files: `README.md`, `pyproject.toml`, `tests/test_package.py`, `docs/RELEASING.md`
-- [ ] **T5** Suites alone, Codex code review; with G-push: `ci/033`, full dispatch on the branch, fix, land `main`
+- [x] **T5** Suites alone, Codex code review; with G-push: `ci/033`, full dispatch on the branch, fix, land `main`
 - [ ] **T6** R6 on the owner's Mac (after the release that ships 033, or on 0.3.0 as a first pass)
 
 Report: `build-T1-T5.md`; R6 results in `build-T6.md`.

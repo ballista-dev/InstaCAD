@@ -1,6 +1,6 @@
 # 033: macOS and Linux
 
-**Status:** Critiqued (Codex: 2 High, 3 Medium, 1 Low; review in the private notes) · Approved 2026-12-12 (owner: "Approve") · **Gates needed:** G-push (CI runs, `main`)
+**Status:** Verified (unit, CI) 2026-12-12: full suite green on Windows, Ubuntu and macOS (`b5ac5ec`); pinned renders pixel-identical; R6 (real Mac) open · Critiqued (Codex: 2 High, 3 Medium, 1 Low) · Approved 2026-12-12 (owner: "Approve") · **Gates needed:** G-push (CI runs, `main`)
 **Related:** overhaul plan row 033; spec 034 (the `tests` workflow: fast tier on three systems, full suite nightly);
 owner answer 2026-10-23 ("Windows and macOS. Linux is not tested."); 008 (slicer launch); 006 (import paths); 019
 (render pins).

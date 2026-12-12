@@ -28,7 +28,19 @@ Windows 11 PC. The CI part waits for G-push; R6 waits for the owner's Mac.
 
 R7 (the macOS install note in the README) is not written: each sentence is checked on the Mac first (R6).
 
-Deviations: none so far.
+## CI on `ci/033` (`b5ac5ec`, owner: "Yes, push")
+
+| Run | Result |
+|---|---|
+| `tests` 49005268964 (push, fast) | Ubuntu and Windows green; macOS green on the third attempt (two attempts got no runner: "The job was not acquired by Runner of type hosted even after multiple attempts", GitHub notes macOS arm64 capacity limits) |
+| `tests` 49005268543 (dispatch, full) | Windows green; Ubuntu green; macOS 544 passed, 4 skipped, 0 failed (16.4 min), on attempt 5 (attempts 1-4 got no runner) |
+| R3.c, pinned renders (10 calls, artifacts of 49005268543) | pixel-identical on Windows, Ubuntu and macOS: 0 pixels differ in each of the 10 images. The byte hashes differ only in the PNG encoding, so the Windows-only byte pin is right |
+
+Expected skips (R4): Ubuntu and macOS skip the Windows-only tests (the `.cmd` slicer shim, path alias cases, the byte pin), listed in the job summaries.
+
+Risk for the owner: with the macOS fast job required, a GitHub macOS capacity outage (as on 2026-12-12) makes a push red until a rerun gets a runner.
+
+Deviations: none.
 Worked around: the locked venv (os error 32): left running, test not counted.
 Hindsight: the label check first used a tolerance that also matched the edge colour; reading render.py's constants
 before writing a pixel check would have caught it.
