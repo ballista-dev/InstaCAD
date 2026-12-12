@@ -26,7 +26,8 @@ Read by the agent-skills skills. Format: PROFILE.md in the agent-skills repo.
 
 | Level | Command or check | Gate |
 |---|---|---|
-| unit | `uv run pytest` (Python kernel and MCP tools) | — |
+| fast | `uv run pytest -m fast` (spec 034: about 70 s; also CI on Windows, Linux, macOS per push) | — |
+| unit | `uv run pytest` (Python kernel and MCP tools; nightly in CI on Windows and Linux) | — |
 | e2e | `npx playwright test` (viewer in Chromium against a running local server) | — |
 | harness | The MCP server used from a real Claude Code or Codex session, checked by the agent or the owner | — |
 
@@ -54,7 +55,7 @@ Read by the agent-skills skills. Format: PROFILE.md in the agent-skills repo.
   machine names; write `%USERPROFILE%` or "the owner". Before every push, scan the staged diff for them. Process
   notes (ledgers, reviews, owner questions) go to `.private/` (see the profile above), never to the public tree.
 - **Test runs.** Run the full pytest and Playwright suites one at a time, never in parallel with each other or with
-  another heavy job (browser crashes and timeouts follow). Do not edit tracked files while a full suite runs: pytest
+  another heavy job (browser crashes and timeouts follow). Do not edit tracked files while a suite runs, the fast tier included: pytest
   workers import `instacad/` fresh and the e2e server serves the viewer from disk. A test that fails only in a full
   run is rerun alone with `--repeat-each=3` before it is called flaky.
 - **Releases.** Follow `docs/RELEASING.md` (tag first, PyPI, then `main`, then the MCP Registry).

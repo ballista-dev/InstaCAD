@@ -1,6 +1,6 @@
 # 034: Fast test tier and CI on Windows, Linux and macOS
 
-**Status:** Critiqued (Codex: 3 High, 4 Medium, 2 Low; review in the private notes) · **Owner approval:** none yet · **Gates needed:** G-push (the new workflow runs only after a push)
+**Status:** Critiqued (Codex: 3 High, 4 Medium, 2 Low; review in the private notes) · Approved 2026-12-11 (owner: "Approve, separate workflow") · **Gates needed:** G-push (the new workflow runs only after a push)
 **Related:** overhaul plan row 034; 050 (the `docker` workflow, which must stay green); plan row 033 (macOS and Linux:
 "fix what CI finds"); `docs/TESTING.md`; `AGENTS.md` verification levels and agent rules ("Test runs").
 
@@ -117,7 +117,7 @@ for each required test (each required test already fails on its own regression; 
 
 ## Open questions
 
-- NEEDS OWNER: the owner's brief said "growing the docker workflow". Recommendation: a separate `tests` workflow, and
+- Settled 2026-12-11 (owner: separate workflow): the owner's brief said "growing the docker workflow". Recommendation: a separate `tests` workflow, and
   the `docker` workflow unchanged. Reason: `docker` must stay green for Glama (`AGENTS.md`), it runs only when the
   image's inputs change (its `paths` filter), and a flaky or macOS test failure in it would read as "the image is
   broken". Alternative: add the `fast` job to `docker.yml` and widen its triggers.
@@ -140,4 +140,7 @@ decides (trim the required list, or accept the time).
 
 ## Approval record
 
-none yet
+2026-12-11 — the owner approved the spec as critiqued ("Approve, separate workflow"): a separate `tests`
+workflow; the `docker` workflow unchanged. G-push (the branch and `main` pushes) is asked separately.
+
+Amendments: A1 (`amendment-A1.md`, 2026-12-11, full run verified on `main` after landing): waiting for the owner.

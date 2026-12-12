@@ -53,3 +53,5 @@ include = ["/instacad", "/tests", "/examples/*.py", "/README.md", "/LICENSE", "/
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = ["fast: the fast tier (spec 034): worker-free modules and the tests in tests/fast_required.txt"]

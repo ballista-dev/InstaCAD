@@ -15,6 +15,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 
 from conftest import EXAMPLES, FIX
+from conftest import shim as make_shim
 from instacad import printing
 from instacad import server
 from instacad import viewer_server as vs
@@ -125,8 +126,7 @@ async def test_r2a_send_to_slicer_in_a_real_session(tmp_path):
     folder = tmp_path / "fake slicer ñ"
     folder.mkdir()
     shutil.copy(FIX / "fake_slicer.py", folder / "fake_slicer.py")
-    shim = folder / "fake slicer.cmd"
-    shim.write_text(f'@"{sys.executable}" "%~dp0fake_slicer.py" %*\r\n', encoding="utf-8")
+    shim = make_shim(folder / "fake slicer", folder / "fake_slicer.py")  # 034 R6: .cmd on Windows, sh elsewhere
     log = tmp_path / "argv.json"
     env = {**os.environ, "INSTACAD_VIEWER_PORTS": "47864-47867", "INSTACAD_SLICER": str(shim),
            "FAKE_SLICER_LOG": str(log)}

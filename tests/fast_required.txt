@@ -1,0 +1,23 @@
+# Spec 034 R1: the tests that cover what differs between Windows, Linux and macOS. Read by tests/conftest.py (marks
+# them `fast`), tests/test_fast_tier.py and scripts/check_junit.py (CI: each must run, not be skipped). One pytest
+# node id per line; lines starting with # are comments.
+tests/test_runner.py::test_box_build_and_revision
+tests/test_runner.py::test_syntax_error_line
+tests/test_runner.py::test_build_exception_has_model_line
+tests/test_runner.py::test_missing_file
+tests/test_runner.py::test_path_with_space_and_non_ascii
+tests/test_runner.py::test_timeout_then_next_call_works
+tests/test_runner.py::test_worker_death[os_exit.py-1]
+tests/test_runner.py::test_native_output_is_captured
+tests/test_runner.py::test_server_process_never_imports_ocp
+tests/test_runner.py::test_close_kills_the_spare
+tests/test_mcp_session.py::test_tool_list_and_image_content
+tests/test_viewer_server.py::test_r1a_health_and_next_free_port
+tests/test_viewer_server.py::test_r2a_access_control
+tests/test_viewer_server.py::test_stdin_close_exits_cleanly_and_frees_the_port
+tests/test_tools.py::test_run_model_box_lid_override
+tests/test_tools.py::test_errors_are_tool_results
+tests/test_plugins.py::test_r2a_skill_names_every_tool_and_only_real_arguments
+tests/test_plugins.py::test_010_r3a_open_viewer_description_and_hint
+tests/test_plugins.py::test_build_layout_in_path_with_space_and_non_ascii
+tests/test_joints_math.py::test_js_matches_python[None]

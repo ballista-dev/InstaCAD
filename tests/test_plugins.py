@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import shim
+
 ROOT = Path(__file__).resolve().parent.parent
 FAKE_CLI = ROOT / "tests" / "fixtures" / "fake_cli.py"
 PLUGIN_ID = "instacad@instacad-local"
@@ -54,10 +56,7 @@ class Env:
         self.codex_dir.mkdir(parents=True)
         self.bin = tmp / "bin"
         self.bin.mkdir()
-        for prog in ("claude", "codex"):
-            (self.bin / f"{prog}.cmd").write_text(
-                f'@"{sys.executable}" "{FAKE_CLI}" {prog} %*\r\n', encoding="utf-8"
-            )
+        self.exe = {prog: shim(self.bin / prog, FAKE_CLI, prog) for prog in ("claude", "codex")}  # 034 R6
         self.log = tmp / "argv.log"
         self.log.touch()
         self.env = {
@@ -93,7 +92,7 @@ class Env:
         return [self.settings, self.known, self.installed, self.codex_cfg]
 
     def run(self, *args: str, fakes: bool = True, **extra_env) -> subprocess.CompletedProcess:
-        flags = ["--claude", str(self.bin / "claude.cmd"), "--codex", str(self.bin / "codex.cmd")] if fakes else []
+        flags = ["--claude", str(self.exe["claude"]), "--codex", str(self.exe["codex"])] if fakes else []
         return subprocess.run(
             [sys.executable, str(self.repo / "scripts" / "plugins.py"), *flags, *args],
             capture_output=True,
@@ -300,7 +299,7 @@ def test_conflicting_marketplace_stops_install(env: Env, harness: str, tmp_path:
 
 
 def test_harness_not_on_path_is_skipped(env: Env):
-    (env.bin / "claude.cmd").unlink()
+    env.exe["claude"].unlink()
     path = os.pathsep.join([str(env.bin), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")])
     r = ok(env.run("install", fakes=False, PATH=path))
     assert "claude: not on PATH, skipped" in r.stdout

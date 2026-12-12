@@ -1,0 +1,86 @@
+# Spec 034: the fast tier on Windows, Linux and macOS for every push and pull request; the full suite every night.
+# The docker workflow (spec 050, Glama) is separate and unchanged.
+name: tests
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"  # 03:17 UTC, off the top of the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    # A newer push to the same branch or pull request cancels this run; the full job has its own group.
+    concurrency:
+      group: tests-fast-${{ github.event_name }}-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        experimental: [false]
+        include:
+          - os: macos-latest  # required after spec 033
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4  # the JS/Python joint math parity test needs node
+        with:
+          node-version: "22"
+      - run: uv sync --locked
+      - name: Fast tier
+        run: uv run --no-sync pytest -m fast -p no:cacheprovider --junitxml=fast-${{ matrix.os }}.xml
+      - name: Every required test ran
+        if: always()
+        run: uv run --no-sync python scripts/check_junit.py fast-${{ matrix.os }}.xml --required tests/fast_required.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fast-${{ matrix.os }}
+          path: fast-${{ matrix.os }}.xml
+
+  full:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: tests-full-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: uv sync --locked
+      - name: Full suite
+        run: uv run --no-sync pytest -p no:cacheprovider --junitxml=full-${{ matrix.os }}.xml
+      - name: Summary
+        if: always()
+        run: uv run --no-sync python scripts/check_junit.py full-${{ matrix.os }}.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-${{ matrix.os }}
+          path: full-${{ matrix.os }}.xml

@@ -15,6 +15,19 @@ part of a project website.
 
 Update this table after each full run. Copy the numbers from the ledger. Do not round them.
 
+## Fast tier and CI (spec 034)
+
+- **Fast tier:** `uv run pytest -m fast` (with a synced venv: `uv run --no-sync pytest -m fast`). 205 tests in about
+  70 s on the owner's Windows PC (three runs 2026-12-11: 67.3, 72.8, 64.7 s). It is every test of the modules that
+  start no worker process, plus the tests named in `tests/fast_required.txt`: the worker, a stdio MCP session, the
+  viewer server and the skill contract, where Windows, Linux and macOS differ. `tests/test_fast_tier.py` checks that
+  every named test exists and is in the tier.
+- **CI, workflow `tests`:** the fast tier on every push and pull request, on Ubuntu, Windows and macOS (macOS may fail
+  until spec 033). A step reads the JUnit XML and fails the job when a named test did not run or was skipped. The
+  full suite runs every night (03:17 UTC) and on demand on Ubuntu and Windows; each job uploads its JUnit XML and
+  writes the failed and slowest tests to the job summary.
+- The `docker` workflow (spec 050) is separate: it checks the image Glama builds.
+
 ## Three levels
 
 1. **unit** (`uv run pytest`): the Python kernel, the MCP tools through real MCP stdio sessions, and the viewer HTTP
@@ -90,7 +103,8 @@ workflow is in [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ```sh
 uv sync
-uv run pytest                     # about 15 min on the owner's Windows machine
+uv run pytest -m fast             # the fast tier, about 70 s
+uv run pytest                     # the full suite, about 30 min on the owner's Windows machine
 npm ci
 npx playwright install chromium
 npx playwright test               # about 10 min
