@@ -111,6 +111,37 @@ def test_two_parts_scale_bar_and_legend():
     assert len(run) == pytest.approx(bar["mm"] * info["camera"]["px_per_mm"], rel=0.02)
 
 
+TEXT = np.array((20, 20, 20))  # render.py draws the legend names and the scale label in this colour
+
+
+def text_pixels(img, box) -> int:
+    """Pixels of the text colour (within 8: not EDGE_COLOR (35, 35, 40), which is 20 away)."""
+    x0, y0, x1, y1 = box
+    return int((np.abs(img[y0:y1 + 1, x0:x1 + 1] - TEXT).max(axis=2) <= 8).sum())
+
+
+def label_boxes(info) -> list:
+    """Each legend name (one row per part, 20 px apart from y = 12) and the scale bar label, as render.render draws
+    them."""
+    lx1 = info["legend_box"][2]
+    rows = [[32, 12 + i * 20, lx1 - 2, 12 + i * 20 + 15] for i in range(len(info["parts"]))]
+    bar = info["scale_bar"]
+    return rows + [[bar["x"] + bar["px"] + 8, bar["y"] - 9, bar["x"] + bar["px"] + 80, bar["y"] + 9]]
+
+
+def test_033_r3b_legend_and_scale_text_are_drawn():
+    """033 R3.b: the text is there on every system (a font problem shows here, not only in a byte hash), and the
+    check fails on an image whose text is blanked."""
+    img, info = draw(L_PARTS, "iso")
+    boxes = label_boxes(info)
+    assert all(text_pixels(img, b) >= 20 for b in boxes), [text_pixels(img, b) for b in boxes]
+    assert len(boxes) == 3  # two legend rows and the scale label, each checked alone
+    for x0, y0, x1, y1 in boxes:
+        blank = img.copy()
+        blank[y0:y1 + 1, x0:x1 + 1] = (255, 255, 255)
+        assert text_pixels(blank, [x0, y0, x1, y1]) == 0
+
+
 @pytest.mark.anyio
 async def test_render_image_end_to_end(runner):
     r = await server.render_image(str(FIX / "l_shape.py"), view="front", size="640x480")

@@ -42,6 +42,9 @@ def test_r1a_metadata():
     assert project["readme"] == "README.md"
     assert project["scripts"]["instacad"] == project["scripts"]["instacad-mcp"] == "instacad.server:main"
     assert project["urls"]["Homepage"] == "https://github.com/ballista-dev/InstaCAD"
+    # 033 R5: Windows, macOS and Linux (best effort) in the metadata, as the README states the evidence
+    assert {"Operating System :: Microsoft :: Windows", "Operating System :: MacOS",
+            "Operating System :: POSIX :: Linux"} <= set(project["classifiers"])
 
 
 def _rel_tree(root: Path) -> dict[str, str]:

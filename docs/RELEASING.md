@@ -19,7 +19,14 @@ matters: the marketplaces read `main`, so `main` must never name a version that 
    version. Right after the upload the index can lag a minute or two; `--refresh` and a retry fix that.
 8. **Push `main`.** Now the marketplaces switch to the new version. Check one marketplace install in a throwaway config
    folder (`CLAUDE_CONFIG_DIR=<temp>` for Claude Code, `CODEX_HOME=<temp>` for Codex).
-9. **MCP Registry.** `mcp-publisher publish` from the repo root (it reads `server.json`). Log in again with
+9. **Real Mac (spec 033 R6).** On a Mac, with an empty uv cache (`uv cache clean`): the README's pinned
+   `uvx --python 3.12 --from instacad==<version> instacad-mcp --version`; the Claude Code or Codex plugin from the
+   marketplace; one `run_model`; the model visible at the returned viewer URL; one pick read back with
+   `get_selection`; `send_to_slicer` if a slicer is installed. Record macOS version, chip, client, browser, the
+   times to the version, to MCP connected, to the model shown, and the slicer: its name, how it was found (detected,
+   `printer.json`, or the default app) and whether the 3MF opened in it (or "no slicer installed"). Until this passes once, the README says macOS runs
+   the tests in CI, not that macOS is tested.
+10. **MCP Registry.** `mcp-publisher publish` from the repo root (it reads `server.json`). Log in again with
    `mcp-publisher login github` if the token expired.
 
 ## Known problems

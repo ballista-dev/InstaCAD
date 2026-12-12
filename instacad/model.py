@@ -6,7 +6,7 @@ Every helper path is relative to the model's folder and must resolve inside `<mo
 
 import math
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 
@@ -44,9 +44,13 @@ def resolve(rel) -> Path:
         raise HelperError("build", "instacad.model helpers work only inside build(p) run by InstaCAD")
     if not isinstance(rel, (str, Path)):
         raise HelperError("path", f"a helper path must be a string, got {type(rel).__name__}")
-    p = Path(rel)
-    if p.is_absolute() or p.drive or p.root:
-        raise HelperError("path", f"{str(rel)!r} must be relative to the model folder, inside imports/")
+    # 033 R2: read the path the Windows way on every system (both slashes separate), so a model opens the same on
+    # Windows, macOS and Linux: a drive, a root or a UNC path is refused everywhere.
+    text = str(rel)
+    w = PureWindowsPath(text)
+    if w.drive or w.root:
+        raise HelperError("path", f"{text!r} must be relative to the model folder, inside imports/")
+    p = Path(text.replace("\\", "/"))  # one string: on Windows the same path as before (code review 1)
     if any(part.startswith(IMPORT_TMP_PREFIX) for part in p.parts):
         # An import in progress is not in the revision, so a build must not read it (006 review 4).
         raise HelperError("path", f"{str(rel)!r} is a temporary import file")

@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +44,12 @@ async def old_call(name: str, extra: dict | None = None):
     return {"sha256": hashlib.sha256(png).hexdigest(), "keys": sorted(r.structured_content)}
 
 
+# 033 R3: the byte pin was recorded on Windows; on Ubuntu the same calls gave other PNG hashes (034 full run; the cause
+# is not known), so the bytes are checked on Windows only and the content on every system.
+WINDOWS_PIN = pytest.mark.skipif(sys.platform != "win32", reason="byte pin recorded on Windows (spec 019 R10.a)")
+
+
+@WINDOWS_PIN
 async def test_r10a_old_calls_keep_their_bytes_and_keys():
     got = {name: await old_call(name) for name in OLD_CALLS}
     if os.environ.get("INSTACAD_WRITE_RENDER_HASHES") == "1":  # only with the code before spec 019 (R10.a)
@@ -50,10 +57,31 @@ async def test_r10a_old_calls_keep_their_bytes_and_keys():
     assert got == json.loads(HASHES.read_text(encoding="utf-8"))
 
 
+@WINDOWS_PIN
 async def test_r10a_empty_new_arguments_keep_the_old_path():
     got = {name: await old_call(name, EMPTY_NEW) for name in ("bracket-iso", "motor-reference")}
     want = json.loads(HASHES.read_text(encoding="utf-8"))
     assert got == {name: want[name] for name in got}
+
+
+async def test_033_r3a_old_calls_on_every_system():
+    """033 R3: on every system, each pinned call keeps its result keys and image size, and explicit empty modifiers
+    give the same bytes as none (the old path), for every pinned call."""
+    want = json.loads(HASHES.read_text(encoding="utf-8"))
+    for name, (model, args) in OLD_CALLS.items():
+        plain = await server.render_image(str(EXAMPLES / model), **args)
+        empty = await server.render_image(str(EXAMPLES / model), **args, **EMPTY_NEW)
+        assert not plain.is_error and not empty.is_error, name
+        assert sorted(plain.structured_content) == sorted(empty.structured_content) == want[name]["keys"], name
+        (png,) = images(plain)
+        im = Image.open(io.BytesIO(png))
+        im.load()  # decode the pixels, not only the header
+        assert (im.format, im.size) == ("PNG", (800, 600)), name
+        assert images(empty) == [png], name
+        if os.environ.get("INSTACAD_RENDER_PINS_DIR"):  # 033 R3.c: CI uploads them to compare systems
+            out = Path(os.environ["INSTACAD_RENDER_PINS_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f"{name}.png").write_bytes(png)
 
 
 # --- helpers for pixel checks ------------------------------------------------------------------------------------

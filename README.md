@@ -14,7 +14,7 @@ viewer on your machine. You point at a face, drag a slider or move a part, and t
 - Ready to print: print checks per part, bought parts (motors, batteries) kept out of the print, one click to your
   slicer.
 - Open source, [MIT License](https://github.com/ballista-dev/InstaCAD/blob/main/LICENSE). Tested on Windows. macOS and
-  Linux are not tested yet.
+  Ubuntu run the full test suite in CI; Linux is best effort.
 
 ## Install
 

@@ -183,6 +183,10 @@ def test_known_paths_windows(tmp_path):
 
 def test_known_paths_macos():
     assert "/Applications/BambuStudio.app" in printing.known_slicer_paths({}, "darwin")
+    # 033 R8: each app also under ~/Applications (installed for one user)
+    mac = printing.known_slicer_paths({"HOME": "/Users/s"}, "darwin")
+    for app in ("BambuStudio.app", "OrcaSlicer.app", "PrusaSlicer.app", "UltiMaker Cura.app"):
+        assert f"/Applications/{app}" in mac and f"/Users/s/Applications/{app}" in mac
 
 
 # --- launch ------------------------------------------------------------------------------------------

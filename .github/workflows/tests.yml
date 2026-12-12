@@ -1,4 +1,5 @@
-# Spec 034: the fast tier on Windows, Linux and macOS for every push and pull request; the full suite every night.
+# Spec 034: the fast tier on Windows, Linux and macOS for every push and pull request; the full suite every night
+# (macOS added by spec 033).
 # The docker workflow (spec 050, Glama) is separate and unchanged.
 name: tests
 
@@ -22,13 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        experimental: [false]
-        include:
-          - os: macos-latest  # required after spec 033
-            experimental: true
+        os: [ubuntu-latest, windows-latest, macos-latest]  # macOS required since spec 033
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 20
     steps:
       # The repo's files keep their own line endings (tests hash and index model bytes); Windows runners would
@@ -63,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -81,6 +77,8 @@ jobs:
           node-version: "22"
       - run: uv sync --locked
       - name: Full suite
+        env:
+          INSTACAD_RENDER_PINS_DIR: render-pins  # 033 R3.c: the pinned renders, to compare systems
         run: uv run --no-sync pytest -p no:cacheprovider --junitxml=full-${{ matrix.os }}.xml
       - name: Summary
         if: always()
@@ -89,4 +87,6 @@ jobs:
         if: always()
         with:
           name: full-${{ matrix.os }}
-          path: full-${{ matrix.os }}.xml
+          path: |
+            full-${{ matrix.os }}.xml
+            render-pins/

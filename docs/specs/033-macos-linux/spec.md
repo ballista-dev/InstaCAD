@@ -1,6 +1,6 @@
 # 033: macOS and Linux
 
-**Status:** Critiqued (Codex: 2 High, 3 Medium, 1 Low; review in the private notes) · **Owner approval:** none yet · **Gates needed:** G-push (CI runs, `main`)
+**Status:** Critiqued (Codex: 2 High, 3 Medium, 1 Low; review in the private notes) · Approved 2026-12-12 (owner: "Approve") · **Gates needed:** G-push (CI runs, `main`)
 **Related:** overhaul plan row 033; spec 034 (the `tests` workflow: fast tier on three systems, full suite nightly);
 owner answer 2026-10-23 ("Windows and macOS. Linux is not tested."); 008 (slicer launch); 006 (import paths); 019
 (render pins).
@@ -56,7 +56,7 @@ paths and launch (`instacad/printing.py:152-239`: macOS `.app` bundles and `open
 | R3 | Render pin (spec 019 R10.a): the byte hashes stay and run on Windows. On every system, for every pinned call: the result keys equal the fixture keys, the PNG decodes at the expected size, and the call with explicit empty modifiers gives the same bytes as the call without them (same system). A new content check fails when the scale label or the legend text is not drawn (text-coloured pixels in the label box) | [Prop] | unit, CI | — |
 | R4 | Every failure of the macOS and Ubuntu full runs is fixed (product or test) or written in the build report with its cause and the owner's decision; none is skipped silently. The expected skips are listed | [Prop] | CI | — |
 | R5 | `README.md` states the evidence: "Tested on Windows. macOS and Ubuntu run the full test suite in CI" until R6 passes, then "Tested on Windows and macOS". Linux is best effort. `pyproject.toml` classifiers add `Operating System :: MacOS` and `Operating System :: POSIX :: Linux` | [Prop] | unit (`tests/test_package.py`) | — |
-| R6 | Real-Mac release check (a step in `docs/RELEASING.md` from now on): with an empty uv cache, the README's pinned `uvx --python 3.12 --from instacad==<version> instacad-mcp --version`; the Claude Code or Codex plugin from the marketplace; one `run_model`; the model visible at the returned viewer URL and one pick read back with `get_selection`; `send_to_slicer` with a named slicer if one is installed. Recorded: macOS version, chip, client, browser, the times to version, to MCP connected, to the model shown; how the slicer was found (detected, `printer.json`, or the default app) | [Prop] | harness | NEEDS OWNER |
+| R6 | Real-Mac release check (a step in `docs/RELEASING.md` from now on): with an empty uv cache, the README's pinned `uvx --python 3.12 --from instacad==<version> instacad-mcp --version`; the Claude Code or Codex plugin from the marketplace; one `run_model`; the model visible at the returned viewer URL and one pick read back with `get_selection`; `send_to_slicer` with a named slicer if one is installed. Recorded: macOS version, chip, client, browser, the times to version, to MCP connected, to the model shown; how the slicer was found (detected, `printer.json`, or the default app) | [Prop] | harness | — |
 | R7 | README "Install" gets a macOS note: where `uvx` lives and what to do when a desktop client cannot find it, that the first start downloads the CAD kernel (minutes), and `doctor` for a missing viewer URL. Each sentence is checked in R6 before it is published; until then it is marked in this spec as **Unverified** | [Prop] | harness | — |
 | R8 | macOS slicer detection also looks in `~/Applications` (the same four apps) | [Prop] | unit | — |
 
@@ -116,8 +116,8 @@ No design choice beyond the test and path rules above. The CI matrix follows spe
 
 ## Open questions
 
-- NEEDS OWNER: is there a Mac for R6 (yours, or a friend's for 30 minutes)? If not, R6 stays open and the README says
-  macOS runs the full suite in CI.
+- Settled 2026-12-12: the owner has a 2019 Mac (expected Intel, x86_64: the CI runners are Apple silicon, so it
+  covers the other architecture). The kernel wheel needs macOS 11 or newer. R6 runs on it.
 
 ## Go/no-go
 
@@ -135,4 +135,5 @@ on macOS" only after R6 passes on a real Mac; until then it says "macOS runs the
 
 ## Approval record
 
-none yet
+2026-12-12 — the owner approved the spec as critiqued ("Approve"); R6 on the owner's 2019 Mac. G-push for `ci/033`
+and `main` is asked separately.

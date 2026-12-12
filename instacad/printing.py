@@ -10,6 +10,7 @@ import itertools
 import json
 import math
 import os
+import posixpath
 import subprocess
 import sys
 import tempfile
@@ -28,12 +29,7 @@ _WIN_SLICERS = [
     ("UltiMaker Cura *", "UltiMaker-Cura.exe"),  # Cura installs into a versioned folder
     ("Ultimaker Cura *", "Ultimaker-Cura.exe"),
 ]
-_MAC_SLICERS = [
-    "/Applications/BambuStudio.app",
-    "/Applications/OrcaSlicer.app",
-    "/Applications/PrusaSlicer.app",
-    "/Applications/UltiMaker Cura.app",
-]
+_MAC_APPS = ["BambuStudio.app", "OrcaSlicer.app", "PrusaSlicer.app", "UltiMaker Cura.app"]
 
 
 def settings_path(model_dir) -> Path:
@@ -151,8 +147,9 @@ def fits_bed(size_xyz, bed) -> str:
 
 def known_slicer_paths(env=os.environ, platform=sys.platform) -> list[str]:
     """Candidate install paths for this platform (not checked for existence)."""
-    if platform == "darwin":
-        return list(_MAC_SLICERS)
+    if platform == "darwin":  # 033 R8: also an app installed for one user only (~/Applications)
+        home = env.get("HOME") or os.path.expanduser("~")
+        return [f"/Applications/{a}" for a in _MAC_APPS] + [posixpath.join(home, "Applications", a) for a in _MAC_APPS]
     if not platform.startswith("win"):
         return []
     roots = [env.get("ProgramFiles"), env.get("ProgramFiles(x86)")]

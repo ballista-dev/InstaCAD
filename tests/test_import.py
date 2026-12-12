@@ -286,3 +286,27 @@ async def test_review4_temporary_import_names_are_refused(tmp_path):
     with pytest.raises(ModelError) as e:
         parse_model('PARAMS = {}\nREFERENCES = {"m": {"file": "imports/.instacad-import-1.stl"}}\n')
     assert e.value.code == "path"
+
+
+@pytest.mark.parametrize("rel", ["C:/x.stl", "C:x.stl", "C:\\x.stl", "/x.stl", "\\x.stl", "\\\\server\\share\\x.stl",
+                                 "//server/share/x.stl"])
+def test_033_r2a_helper_paths_refused_on_every_system(tmp_path, rel, monkeypatch):
+    """033 R2: a drive, a root or a UNC path is refused the same way on Windows, macOS and Linux."""
+    from instacad import model as helpers
+
+    monkeypatch.setitem(helpers._ctx, "dir", tmp_path)
+    with pytest.raises(helpers.HelperError) as e:
+        helpers.resolve(rel)
+    assert e.value.instacad_code == "path" and "relative" in str(e.value), (rel, str(e.value))
+
+
+@pytest.mark.parametrize("rel", ["imports/a.step", "imports\\a.step", Path("imports") / "a.step", "imports/x/../a.step"])
+def test_033_r2a_portable_helper_paths_work(tmp_path, rel, monkeypatch):
+    """033 R2: forward and back slashes both separate, on every system; a Path works too."""
+    from instacad import model as helpers
+
+    (tmp_path / "imports").mkdir()
+    (tmp_path / "imports" / "a.step").write_text("x", encoding="utf-8")
+    monkeypatch.setitem(helpers._ctx, "dir", tmp_path)
+    assert helpers.resolve(rel) == (tmp_path / "imports" / "a.step").resolve()
+
