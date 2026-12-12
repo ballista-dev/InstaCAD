@@ -13,3 +13,7 @@ dist/
 
 # Private process notes (own git repo, pushed to a private remote)
 .private/
+
+# Local secrets (API keys); never commit
+.env
+.env.*
