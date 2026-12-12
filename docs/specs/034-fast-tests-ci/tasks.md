@@ -16,7 +16,7 @@ Ordered by dependency. Check a box only after its verification has run.
   - Files: `.github/workflows/tests.yml`, `scripts/check_junit.py`
 - [x] **T4** Docs (R5)
   - Files: `docs/TESTING.md`, `AGENTS.md`
-- [ ] **T5** Timing (3 runs), full suite alone, Codex code review; then, with G-push: branch `ci/034`, CI runs, `docker`
+- [x] **T5** Timing (3 runs), full suite alone, Codex code review; then, with G-push: branch `ci/034`, CI runs, `docker`
   dispatch, a red run on purpose, fast-forward `main`
 
 Report: `build-T1-T5.md` (provenance, changes, commands and results, Deviations, Worked around, Hindsight, Handoff).

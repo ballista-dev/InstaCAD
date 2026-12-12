@@ -32,6 +32,20 @@ Windows 11 PC. The CI part of T5 waits for G-push.
 | Full suite, alone, after all edits | 534 passed, 1 failed (26 min): `test_project_mcp_json_starts_the_server`, os error 32 (another session's `instacad-mcp.exe` holds the venv; not caused by 034) |
 | Codex code review round 1 | 1 High (amendment A1), 5 Medium (4 fixed, 1 partly), Lows partly |
 
+## CI (after G-push, 2026-12-12 UTC)
+
+| Run | Result |
+|---|---|
+| `tests` 48927542491, push `ci/034` at `58a86a5` | fast: Ubuntu 206 passed, 1 skipped (37 s); macOS 206 passed, 1 skipped (54 s); Windows 207 passed (45 s); every required test ran (check step) |
+| `tests` 48927768472, red commit `c2cf404` | cancelled by the next push (R3.b) |
+| `tests` 48927794671, `f40b4e1` (red on purpose) | failure; summary lists `tests/test_fast_tier.py::test_ci_red_on_purpose`; three XML artifacts. Branch reset to `58a86a5` after |
+| `main` fast-forwarded to `58a86a5` | `docker` 48927983278 success; `tests` 48927983296 success |
+| `tests` 48927989418, dispatch on `main` (full) | both jobs reached pytest and uploaded XML. Windows: 533 passed, 2 failed (14.8 min); Ubuntu: 530 passed, 3 failed, 2 skipped (12.1 min) |
+
+Full-run failures, sorted (R4):
+- Fixture, Windows checkout line endings (inferred: the runner converts LF to CRLF): `test_set_tools.py::test_r3a_set_placement_adds_merges_and_removes`, `test_mass_properties.py::test_r5a_old_revisions_stay`. Fix: `git config --global core.autocrlf false` before checkout (needs a push: owner).
+- Product or test platform rules, for 033 (Linux): `test_import.py::test_r4a_helpers` (a `C:/x.stl` path), `test_render_views.py::test_r10a_old_calls_keep_their_bytes_and_keys`, `test_render_views.py::test_r10a_empty_new_arguments_keep_the_old_path` (image hashes saved from Windows).
+
 Deviations: the full-run dispatch on the branch is not possible before landing (amendment A1, waiting for the owner).
 Worked around: none.
 Hindsight: I edited test files while a full run was in progress (the review came back mid-run); that run was voided
@@ -40,7 +54,7 @@ and repeated. Review fixes wait until the suite finishes.
 ## Handoff
 - Branch and head: main 463bc98 + uncommitted 034 change (committed next)
 - Done: T1-T4; fast tier and full suite as above
-- Not done: CI on `ci/034` and `main` (G-push); amendment A1 (owner); macOS result; Linux R6.a
+- Not done: the Windows checkout line-ending fix (needs a push); the three Linux failures (033)
 - Files touched: pyproject.toml, tests/conftest.py, tests/fast_required.txt, tests/test_fast_tier.py, tests/test_plugins.py, tests/test_print.py, scripts/check_junit.py, .github/workflows/tests.yml, docs/TESTING.md, AGENTS.md, docs/specs/034-fast-tests-ci/*
-- Next step: with G-push, push `ci/034`, read the fast jobs, push one red commit and revert, then fast-forward `main` and dispatch the full run
+- Next step: owner decides the autocrlf fix push; then 033 starts from the Linux failures and macOS being green
 - Method: agent-skills eb9be4c
