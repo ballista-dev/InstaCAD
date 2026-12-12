@@ -1,6 +1,6 @@
 # 051 amendment A1: `inspect` is destructive, not idempotent, and open-world
 
-**Status:** Draft, for owner approval · **Date:** 2026-12-12 · **Source:** the TDQS scorer (Codex as the model) flagged
+**Status:** Approved 2026-12-12 (owner: "Yes, release 0.4.0", after reading A1) · **Date:** 2026-12-12 · **Source:** the TDQS scorer (Codex as the model) flagged
 "Annotation Contradiction" on `inspect` in two runs, after code review round 1 made its description say that the
 expression is the caller's own Python and can write.
 

@@ -225,4 +225,4 @@ release date, is recorded as evidence (it is not a second gate; Glama's formula 
 critique (idempotence for building tools and `restore`; `doctor` not read-only). G-install and G-net for the TDQS
 scorer given 2026-12-12; G-push and G-plugin asked at release.
 
-Amendments: A1 (`amendment-A1.md`, 2026-12-12, `inspect` destructive true, idempotent false, open-world true): waiting for the owner.
+Amendments: A1 (`amendment-A1.md`, 2026-12-12, `inspect` destructive true, idempotent false, open-world true): approved by the owner 2026-12-12.
