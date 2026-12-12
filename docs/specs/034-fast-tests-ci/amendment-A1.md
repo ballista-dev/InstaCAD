@@ -1,6 +1,6 @@
 # 034 amendment A1: verify the full run on `main`, after landing
 
-**Status:** Draft, for owner approval · **Date:** 2026-12-11 · **Source:** Codex code review round 1, finding 1.
+**Status:** Approved 2026-12-11 (owner: "Yes, push") · **Date:** 2026-12-11 · **Source:** Codex code review round 1, finding 1.
 
 ## Change
 

@@ -143,4 +143,5 @@ decides (trim the required list, or accept the time).
 2026-12-11 — the owner approved the spec as critiqued ("Approve, separate workflow"): a separate `tests`
 workflow; the `docker` workflow unchanged. G-push (the branch and `main` pushes) is asked separately.
 
-Amendments: A1 (`amendment-A1.md`, 2026-12-11, full run verified on `main` after landing): waiting for the owner.
+Amendments: A1 (`amendment-A1.md`, 2026-12-11, full run verified on `main` after landing): approved by the owner
+2026-12-11 ("Yes, push"), with G-push for `ci/034` and `main`.
