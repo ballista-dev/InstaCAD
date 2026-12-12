@@ -31,6 +31,9 @@ jobs:
     continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 20
     steps:
+      # The repo's files keep their own line endings (tests hash and index model bytes); Windows runners would
+      # turn LF into CRLF at checkout.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -64,6 +67,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
+      # The repo's files keep their own line endings (tests hash and index model bytes); Windows runners would
+      # turn LF into CRLF at checkout.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
