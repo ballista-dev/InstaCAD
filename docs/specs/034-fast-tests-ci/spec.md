@@ -1,6 +1,6 @@
 # 034: Fast test tier and CI on Windows, Linux and macOS
 
-**Status:** Verified (unit, CI) 2026-12-12: fast tier green on Ubuntu, Windows and macOS with every required test run; full run reaches pytest on both systems (5 failures listed for 033 and a line-ending fix) · Critiqued (Codex: 3 High, 4 Medium, 2 Low) · Approved 2026-12-11 (owner: "Approve, separate workflow") · **Gates needed:** G-push (the new workflow runs only after a push)
+**Status:** Verified (unit, CI) 2026-12-12: fast tier green on Ubuntu, Windows and macOS with every required test run; full run: Windows 535 passed; Ubuntu 3 failures listed for 033 · Critiqued (Codex: 3 High, 4 Medium, 2 Low) · Approved 2026-12-11 (owner: "Approve, separate workflow") · **Gates needed:** G-push (the new workflow runs only after a push)
 **Related:** overhaul plan row 034; 050 (the `docker` workflow, which must stay green); plan row 033 (macOS and Linux:
 "fix what CI finds"); `docs/TESTING.md`; `AGENTS.md` verification levels and agent rules ("Test runs").
 

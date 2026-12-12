@@ -46,6 +46,9 @@ Full-run failures, sorted (R4):
 - Fixture, Windows checkout line endings (inferred: the runner converts LF to CRLF): `test_set_tools.py::test_r3a_set_placement_adds_merges_and_removes`, `test_mass_properties.py::test_r5a_old_revisions_stay`. Fix: `git config --global core.autocrlf false` before checkout (needs a push: owner).
 - Product or test platform rules, for 033 (Linux): `test_import.py::test_r4a_helpers` (a `C:/x.stl` path), `test_render_views.py::test_r10a_old_calls_keep_their_bytes_and_keys`, `test_render_views.py::test_r10a_empty_new_arguments_keep_the_old_path` (image hashes saved from Windows).
 
+After the line-ending fix (`bf5c7b7`, owner: "Yes, push"): `tests` 48937791138 (push) fast green on three systems;
+`tests` 48937793263 (full, dispatch): Windows 535 passed (15.4 min); Ubuntu the same three failures for 033.
+
 Deviations: the full-run dispatch on the branch is not possible before landing (amendment A1, waiting for the owner).
 Worked around: none.
 Hindsight: I edited test files while a full run was in progress (the review came back mid-run); that run was voided
