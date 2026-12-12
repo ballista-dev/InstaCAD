@@ -25,7 +25,7 @@ from [PyPI](https://pypi.org/project/instacad/) for you.
 so you see the progress, and your agent does not time out waiting for it:
 
 ```sh
-uvx --python 3.12 --from instacad==0.3.0 instacad-mcp --version
+uvx --python 3.12 --from instacad==0.4.0 instacad-mcp --version
 ```
 
 **2. Add it to your agent.**
@@ -58,7 +58,7 @@ Or add only the server, without the skill, and give it time to start (`startup_t
 `[mcp_servers.instacad]` in `~/.codex/config.toml`):
 
 ```sh
-codex mcp add instacad -- uvx --python 3.12 --from instacad==0.3.0 instacad-mcp
+codex mcp add instacad -- uvx --python 3.12 --from instacad==0.4.0 instacad-mcp
 ```
 
 `codex exec` (non-interactive) cannot approve tool calls yet.
@@ -67,7 +67,7 @@ codex mcp add instacad -- uvx --python 3.12 --from instacad==0.3.0 instacad-mcp
 <details>
 <summary><b>Any other MCP client</b> (stdio)</summary>
 
-The command is `uvx --python 3.12 --from instacad==0.3.0 instacad-mcp`. For example,
+The command is `uvx --python 3.12 --from instacad==0.4.0 instacad-mcp`. For example,
 in a client that reads `mcpServers`:
 
 ```json
@@ -75,7 +75,7 @@ in a client that reads `mcpServers`:
   "mcpServers": {
     "instacad": {
       "command": "uvx",
-      "args": ["--python", "3.12", "--from", "instacad==0.3.0", "instacad-mcp"]
+      "args": ["--python", "3.12", "--from", "instacad==0.4.0", "instacad-mcp"]
     }
   }
 }

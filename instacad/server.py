@@ -1,6 +1,7 @@
 """InstaCAD MCP server (stdio). Thin async tools over runner.Runner; all CAD work runs in worker processes."""
 
 import base64
+import inspect as pyinspect  # the module; `inspect` is also a tool below
 import json
 import math
 import os
@@ -15,7 +16,7 @@ from typing import Annotated, Any
 
 import anyio
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.types import CallToolResult, ImageContent, TextContent
+from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 from pydantic import Field
 
 from instacad import bom as bom_mod
@@ -57,10 +58,55 @@ mcp = MCPServer(
         "(PLACEMENTS) in the file. JOINTS (hinge, slider, fixed) pose the parts; the joints argument tries other "
         "values for one call and set_joints writes them. import_file copies a STEP or STL into imports/ (solid: step()/mesh() "
         "from instacad.model; reference: REFERENCES, shown gray, ref() to subtract; set_reference places it). "
-        "check_printable checks validity and bed fit; send_to_slicer writes one 3MF and opens the slicer. open_viewer gives a localhost URL where the user sees the model live and picks a part, "
+        "check runs the print and overlap checks (check_printable, check_interference: one half each); export writes "
+        "files and send_to_slicer writes one 3MF and opens the slicer. open_viewer gives a localhost URL where the user "
+        "sees the model live and picks a part, "
         "face or edge; get_selection returns that pick. See docs/MODEL_FORMAT.md in the InstaCAD repo."
     ),
 )
+
+# ---- 051 R5: title and MCP annotations per tool (read_only, destructive, idempotent, open_world) ----
+# Hints describe InstaCAD's own effects. Every tool that takes a model path may first record an outside edit as a
+# history step, so none of those is read-only. A build publishes a new viewer scene (a pick goes stale): not
+# idempotent. destructive false for setters and history moves: earlier files stay in history (owner, 2026-12-12).
+TOOL_META = {
+    "run_model": ("Build model", False, False, False, False),
+    "set_params": ("Set parameters", False, False, False, False),
+    "set_placement": ("Place part", False, False, False, False),
+    "set_joints": ("Set joint values", False, False, False, False),
+    "set_reference": ("Place reference", False, False, False, False),
+    "history": ("Show history", False, False, True, False),
+    "undo": ("Undo step", False, False, False, False),
+    "redo": ("Redo step", False, False, False, False),
+    "restore": ("Restore step", False, False, False, False),
+    "open_viewer": ("Open viewer", False, False, False, False),
+    "get_selection": ("Get viewer pick", True, False, True, False),
+    "render_image": ("Render image", False, False, True, False),
+    "measure": ("Measure parts", False, False, True, False),
+    "mass_properties": ("Mass properties", False, False, True, False),
+    "check_interference": ("Check overlaps", False, False, True, False),
+    "bom": ("Bill of materials", False, False, True, False),
+    "inspect": ("Evaluate expression", False, True, False, True),  # the expression is the caller's own Python
+    "export": ("Export files", False, True, True, False),
+    "list_standard_parts": ("List standard parts", True, False, True, False),
+    "doctor": ("Check environment", False, False, True, False),
+    "import_file": ("Import file", False, False, False, False),
+    "check_printable": ("Check printability", False, False, True, False),
+    "check": ("Check model", False, False, True, False),
+    "send_to_slicer": ("Send to slicer", False, True, False, True),
+}
+
+
+def tool(fn):
+    """051: register a tool with its title, annotations and its docstring (without indentation) as description."""
+    return mcp.tool(description=pyinspect.cleandoc(fn.__doc__), **tool_meta(fn.__name__))(fn)
+
+
+def tool_meta(name: str) -> dict:
+    title, ro, destructive, idempotent, open_world = TOOL_META[name]
+    return {"title": title, "annotations": ToolAnnotations(title=title, read_only_hint=ro, destructive_hint=destructive,
+                                                            idempotent_hint=idempotent, open_world_hint=open_world)}
+
 
 ModelPath = Annotated[str, Field(description="Model file (.py), absolute or relative to the server's working directory")]
 Params = Annotated[dict[str, Any] | None, Field(description="Overrides for PARAMS values, e.g. {\"width\": 50}")]
@@ -157,7 +203,8 @@ def problems_of(checks: dict | None, overlaps: dict | None, parts: list | None =
             summary["print"] = len(messages) or "ok"
     if overlaps is not None:
         if "skipped" in overlaps:
-            problems.append(f"overlap check skipped: {overlaps['skipped']} (call check)")
+            # code review 051 r2: one next step (the worker's reason also names check_interference)
+            problems.append(f"overlap check skipped ({overlaps['skipped'].split(';')[0]}): call check")
             summary["overlaps"] = {"skipped": overlaps["skipped"]}
         else:
             for pair in overlaps.get("pairs", []):
@@ -320,17 +367,20 @@ async def _build_and_publish(path, params, timeout, expect_revision, note=None, 
                       joints=joints)
 
 
-@mcp.tool()
+@tool
 async def run_model(path: ModelPath, params: Params = None, timeout: Timeout = DEFAULT_TIMEOUT,
                     expect_revision: Revision = None, note: Note = None, joints: Joints = None,
                     detail: Detail = "compact", ctx: Context | None = None) -> CallToolResult:
-    """Build a model file. Compact by default: per part name, size (mm), volume (mm^3), mass_g, and fields that
-    are not the usual case; problems (plain sentences from the print and overlap checks of this build; empty when
-    none) and checks (their summary); revision, effective params and the model's log. detail="full" gives every
-    field (bbox, centers of mass, mass notes). No error field means it built. Errors come back as
-    {code, message, line?}.
-    A successful build is also shown in the viewer (see open_viewer). Every call first records the file in the
-    model's history if it changed (see history, undo)."""
+    """Build the model file and return its parts and the problems of this build.
+    Use after each edit of the model file (you write the file with your own file tools; there is no create or
+    delete tool). Not for saving a value (use set_params) or checks with another bed or joint pose (use check);
+    if problems says the overlap check was skipped or incomplete, call check.
+    Does not change the file: params and joints are one-call trials. Publishes the build to the viewer, so an
+    older pick turns stale. Runs the model's Python with your permissions (timeout default 60 s); first records
+    an outside edit as a step.
+    Compact result: per part name, size (mm), volume (mm³), mass_g; problems (plain sentences, empty when none),
+    checks, revision, params, log, viewer. detail="full": every field. No error field means it built; errors:
+    {code, message, line?}, e.g. syntax, stale_revision."""
     _note_client(ctx)
     return await _build_reply(detail, lambda: _build_and_publish(path, params, timeout, expect_revision, note, joints))
 
@@ -481,46 +531,63 @@ async def write_joints(path, values, author: str = "agent", note: str | None = N
 Vec3 = Annotated[list[float] | None, Field(description="Three numbers [x, y, z]; left out keeps the current value")]
 
 
-@mcp.tool()
+@tool
 async def set_params(path: ModelPath,
                      values: Annotated[dict[str, Any], Field(description='New PARAMS values, e.g. {"width": 70}')],
                      note: Note = None, timeout: Timeout = DEFAULT_TIMEOUT,
                      expect_revision: Revision = None, detail: Detail = "compact") -> CallToolResult:
-    """Write new PARAMS values into the model file (only those value bytes change), record a history step,
-    rebuild with no overrides and show it. Values are checked against the PARAMS types and the PARAMS_META ranges
-    and choices first; a bad value writes nothing. Returns the run_model result."""
+    """Write new PARAMS values into the model file, record a history step, rebuild and show it.
+    Use to save a size the user wants to keep. Not for a one-call trial (use params on run_model) or moving a
+    part (use set_placement).
+    Only those value bytes change; values are checked against the PARAMS types and PARAMS_META ranges first, and
+    a bad value writes nothing. The earlier file stays in history (undo brings it back); a failed rebuild keeps
+    the new file and step. Each call rebuilds and publishes, so an older pick turns stale.
+    Returns the run_model result plus head; errors: {code, message}, e.g. params, stale_revision."""
     return await _build_reply(detail, lambda: write_params(path, values, "agent", note, timeout=timeout,
                                                            expect_revision=expect_revision))
 
 
-@mcp.tool()
+@tool
 async def set_placement(path: ModelPath, part: Annotated[str, Field(description="Part name")],
                         move: Vec3 = None, rotate: Vec3 = None, scale: Vec3 = None, note: Note = None,
                         timeout: Timeout = DEFAULT_TIMEOUT, expect_revision: Revision = None,
                         detail: Detail = "compact") -> CallToolResult:
-    """Place a part: move (mm), rotate (degrees about the fixed X, then Y, then Z axes through the part's bbox
-    center) and scale (factors > 0, about that center). Writes PLACEMENTS in the model file (omitted fields keep
-    their value; the identity removes the entry), records a history step, rebuilds and shows it."""
+    """Move, rotate or scale one part in the model file (PLACEMENTS), record a history step, rebuild and show it.
+    Use to place a part that build() returns. Not for an imported reference (use set_reference) or a joint pose
+    (use set_joints).
+    move in mm; rotate in degrees about the fixed X, then Y, then Z axes through the part's bbox center; scale
+    (factors > 0) about that center. Omitted fields keep their value; the identity removes the entry. The
+    earlier file stays in history (undo). Each call rebuilds and publishes (an older pick turns stale).
+    Returns the run_model result plus head; errors: {code, message}, e.g. part (unknown name), stale_revision."""
     return await _build_reply(detail, lambda: write_placement(path, part, move, rotate, scale, "agent", note,
                                                               timeout=timeout, expect_revision=expect_revision))
 
 
-@mcp.tool()
+@tool
 async def set_joints(path: ModelPath,
                      values: Annotated[dict[str, Any], Field(description='New JOINTS values, e.g. {"shoulder": 45} '
                                                                            '(hinge degrees, slider mm)')],
                      note: Note = None, timeout: Timeout = DEFAULT_TIMEOUT,
                      detail: Detail = "compact") -> CallToolResult:
-    """Write new JOINTS values into the model file (only those value bytes change), record a history step,
-    rebuild with no overrides and show it. The whole request is checked first (unknown joint, fixed joint, not a
-    number, outside min..max); any break writes nothing. Returns the run_model result."""
+    """Write new JOINTS values (hinge degrees, slider mm) into the model file, record a history step, rebuild and
+    show the pose.
+    Use to save a pose. Not for a one-call trial (use joints on run_model or check).
+    The whole request is checked first (unknown or fixed joint, not a number, outside min..max); any break
+    writes nothing. Only those value bytes change; the earlier file stays in history (undo). Each call rebuilds
+    and publishes (an older pick turns stale).
+    Returns the run_model result plus head; errors: {code, message}, e.g. params."""
     return await _build_reply(detail, lambda: write_joints(path, values, "agent", note, timeout=timeout))
 
 
-@mcp.tool()
+@tool
 async def history(path: ModelPath) -> CallToolResult:
-    """The model's snapshot history: {version, head, nodes: [{id, parent, sha, author (agent|you), label, time,
-    redo_child}]}. A step is recorded whenever an InstaCAD call finds the file changed."""
+    """List the model's snapshot history: {version, head, nodes: [{id, parent, sha, author (agent|you), label,
+    time, redo_child}]}.
+    Use to find a step id or see what changed. Not for going back (use undo, redo, or restore with an id from
+    here).
+    Does not build or change the model file; if the file was edited outside InstaCAD, it first records that as a
+    step. A step is recorded whenever an InstaCAD call finds the file changed.
+    Errors: {code, message}, e.g. path (no model file), history."""
     model = Path(path).resolve()
     async with hist.model_lock(model):
         try:
@@ -534,25 +601,37 @@ async def history(path: ModelPath) -> CallToolResult:
     return _reply(tree)
 
 
-@mcp.tool()
+@tool
 async def undo(path: ModelPath, timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
-    """Write the previous history step back to the model file, rebuild it (no params overrides) and show it.
-    Returns the run_model result plus head. An unrecorded change on disk is recorded first, so nothing is lost."""
+    """Go back one step: write the previous history step to the model file, rebuild it with no overrides and show
+    it.
+    Use to drop the last change. Not for several steps or another branch (use restore with an id from history).
+    An unrecorded change on disk is recorded first and no step is deleted, so redo comes back to it. A second
+    call goes back again. A failed build keeps the file and head at the new step.
+    Returns the run_model result plus head; at the first step: error history."""
     return await _build_reply(detail, lambda: move_history(path, "undo", timeout=timeout))
 
 
-@mcp.tool()
+@tool
 async def redo(path: ModelPath, timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
-    """Go forward to the step that undo came from (else the newest later step), rebuild and show it.
-    Returns the run_model result plus head."""
+    """Go forward one step: write the step that undo came from (else the newest later step) to the model file,
+    rebuild and show it.
+    Use to take back an undo. Not for a step by id (use restore).
+    No step is deleted; a second call goes forward again. A failed build keeps the file and head at the new
+    step.
+    Returns the run_model result plus head; error history when there is no later step."""
     return await _build_reply(detail, lambda: move_history(path, "redo", timeout=timeout))
 
 
-@mcp.tool()
+@tool
 async def restore(path: ModelPath, id: Annotated[str, Field(description="Node id from history")],
                   timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
-    """Write any history step (also one on an undone branch) back to the model file, rebuild and show it.
-    Returns the run_model result plus head."""
+    """Jump to any history step by its id (from history), also one on an undone branch: write it to the model file,
+    rebuild and show it.
+    Use when you have a step id, even for the next step. Not for one step back or forward (use undo, redo).
+    An unrecorded change on disk is recorded first; no step is deleted. Each call rewrites the file and moves
+    the history version. A failed build keeps the file at that step.
+    Returns the run_model result plus head; errors: history (unknown id)."""
     return await _build_reply(detail, lambda: move_history(path, "restore", id, timeout=timeout))
 
 
@@ -566,15 +645,18 @@ def _viewer_down() -> CallToolResult:
     return _reply(_viewer_down_error())
 
 
-@mcp.tool()
+@tool
 async def open_viewer(path: Annotated[str | None, Field(description="Model file to build and show (optional)")] = None,
                       params: Params = None, timeout: Timeout = DEFAULT_TIMEOUT, joints: Joints = None,
                       detail: Detail = "compact", ctx: Context | None = None) -> CallToolResult:
-    """Return the localhost URL of the 3D viewer. In the Codex app, show it in the in-app browser once per task
-    and reuse that tab after; elsewhere give the user the URL (see viewer.hint). Do not call this only for the URL:
-    run_model and the other build results already carry viewer.url. With path: build that model first and show
-    it. The viewer then follows every successful run_model. Returns {url, port, model_path, revision, generation,
-    viewer}. The server does not open a browser itself."""
+    """Return the localhost URL of the 3D viewer, where the user watches the model and picks a part, face or edge.
+    After the first successful build in a task, show its viewer.url: in the Codex app in the in-app browser
+    once per task, and reuse that tab after; elsewhere give the user the URL (see viewer.hint). Use this tool
+    only when no build result has given a URL yet. Not for a rebuild (use run_model); to read the pick, use
+    get_selection.
+    With path: builds that model first, like run_model (runs its Python), and returns that result too; without
+    path it changes nothing. The server never opens a browser itself.
+    Returns {url, port, model_path, revision, generation, viewer}; error viewer when it is not running."""
     _note_client(ctx)
 
     async def make() -> dict:
@@ -593,11 +675,15 @@ async def open_viewer(path: Annotated[str | None, Field(description="Model file 
     return await _build_reply(detail, make)
 
 
-@mcp.tool()
+@tool
 async def get_selection(ctx: Context | None = None) -> CallToolResult:
-    """What the user picked in the viewer: {kind: part|face|edge, part, index, hints, revision, generation,
-    stale}, or {kind: null}. index is into parts[part].faces() or .edges() (as in inspect). stale: true means
-    the pick is from an older build and the hints are from that build."""
+    """Read what the user picked in the viewer: {kind: part|face|edge|reference, part or name, index, hints,
+    revision, generation, stale}, or {kind: null}.
+    Use when the user says "this face" or "that part". Not for listing parts (use run_model).
+    If stale is true, the pick is from an older build: ask the user to pick again. For more about a picked face
+    or edge, use inspect on parts[part].faces()[index] or .edges()[index], with the same params and joints as
+    the picked build and the pick's revision as expect_revision.
+    Builds nothing and writes nothing."""
     _note_client(ctx)
     if not viewer.state.running:
         return _viewer_down()
@@ -646,7 +732,7 @@ def _modifier_error(transparent, highlight, style) -> str | None:
     return None
 
 
-@mcp.tool()
+@tool
 async def render_image(path: ModelPath, params: Params = None,
                        view: Annotated[Any, Field(description="iso (default), front, back, left, right, top, bottom, "
                                                               "or a direction [x, y, z] from the model toward the "
@@ -666,9 +752,14 @@ async def render_image(path: ModelPath, params: Params = None,
                        style: Annotated[Any, Field(description="shaded (default), hidden (hidden lines dashed) or "
                                                                "wireframe")] = "shaded"
                        ) -> CallToolResult:
-    """Render a PNG of the model: orthographic, each part in its own color, with a legend and a mm scale bar.
-    The front view looks along +Y; Z is up. explode > 0 moves each part by explode/100 * 1.5 * (its bbox center -
-    the center of all parts) and returns explode_offsets. With views: one image per view and a views list."""
+    """Render a fresh PNG of the model: orthographic, each part in its own color, with a legend and a mm scale bar;
+    the front view looks along +Y, Z is up.
+    Use to look at the shape after a change. Not for numbers (use measure) or the user's live view
+    (open_viewer).
+    views gives up to 6 images from one build; explode moves parts apart. Does not change the model file or the
+    viewer. Runs the model's Python with your permissions (timeout default 60 s); first records an outside edit
+    as a step.
+    Errors: {code, message, line?}."""
     if isinstance(explode, bool) or not isinstance(explode, (int, float)) or not (
             math.isfinite(explode) and 0 <= explode <= 100):
         return _error("params", f"explode must be a number from 0 to 100, got {explode!r}")
@@ -706,30 +797,42 @@ async def render_image(path: ModelPath, params: Params = None,
     return _reply(out, png)
 
 
-@mcp.tool()
+@tool
 async def measure(path: ModelPath, params: Params = None,
                   part: Annotated[str | None, Field(description="Part to measure (default all)")] = None,
                   other_part: Annotated[str | None, Field(description="Also return the minimum distance from "
                                                                       "part to this part (0 = touching)")] = None,
                   timeout: Timeout = DEFAULT_TIMEOUT, expect_revision: Revision = None,
                   joints: Joints = None) -> CallToolResult:
-    """Measure parts: bbox, volume, area, center of mass. With other_part: the minimum distance (mm)."""
+    """Build the model and measure each part (or one: part): bbox {min, max, size} (mm), volume (mm³), area (mm²),
+    center_of_mass (mm) and its mass fields (mass_g, printed_mass_g when known). With part and other_part (a
+    part or a reference): also distance, the smallest gap in mm (0 = touching or overlapping).
+    Use to confirm a size, a gap or one part's mass. Not for the assembly's mass, balance or inertia (use
+    mass_properties), overlaps (use check), or a value no tool returns (use inspect).
+    Does not change the file; params and joints are one-call trials. Runs the model's Python with your
+    permissions (timeout default 60 s); first records an outside edit as a step.
+    Errors: {code, message, line?}, e.g. part (unknown name), params (other_part without part)."""
     if other_part and not part:
         return _error("params", "other_part needs part")
     return _reply(await _run(path, params, timeout, expect_revision, "measure",
                              {"part": part, "other_part": other_part}, joints=joints))
 
 
-@mcp.tool()
+@tool
 async def mass_properties(path: ModelPath, params: Params = None,
                           parts: Annotated[Any, Field(description="Part names (default all parts)")] = None,
                           joints: Joints = None, expect_revision: Revision = None,
                           timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
-    """Center of mass and inertia (spec 020), an estimate with a uniform density per part. Per part: mass_g (solid),
-    printed_mass_g (from infill_percent and wall_mm in .instacad/printer.json), mass_used_g and its source,
-    center_of_mass (mm) and inertia_g_mm2 (3x3, about the part's own center, model axes). Totals over the parts with
-    a known mass: mass_used_total_g, mass_total_g, center_of_mass, inertia_g_mm2 (about that center), left_out.
-    Use joints to try a pose. 1 g·mm² = 1e-9 kg·m²."""
+    """Estimate mass, center of mass and inertia per part and for the whole model in a pose (uniform density per
+    part).
+    Use for balance, motor torque or the total weight. Not for sizes or a gap (use measure) or a parts list (use
+    bom).
+    Per part: mass_g (PART_INFO, catalog, else solid volume), printed_mass_g (needs infill_percent and wall_mm
+    in printer.json), mass_used_g and its source, center_of_mass (mm), inertia_g_mm2 (3x3, about its own
+    center). Totals over parts with a known mass: mass_used_total_g, mass_total_g, center_of_mass,
+    inertia_g_mm2, left_out. joints tries a pose for this call.
+    Does not change the file. Runs the model's Python with your permissions (timeout default 60 s); first
+    records an outside edit as a step."""
     if parts is not None:
         if not isinstance(parts, list) or not all(isinstance(n, str) for n in parts):
             return _error("params", f"parts must be a list of part names, got {parts!r}")
@@ -753,16 +856,21 @@ def _pair_parts(parts):
     return list(dict.fromkeys(parts))
 
 
-@mcp.tool()
+@tool
 async def check_interference(path: ModelPath, params: Params = None,
                              parts: Annotated[Any, Field(description="Only pairs with at least one of these parts "
                                                                      "(default all pairs)")] = None,
                              joints: Joints = None, expect_revision: Revision = None,
                              timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
-    """Interference check (spec 021) in the built pose (placements, joints; use joints to try a pose). pairs: the
-    part pairs that share more than 0.001 mm³, largest first, each {parts, volume_mm3, bbox}. Also pairs_total,
-    pairs_tested (bounding boxes meet), failed ({parts, message}: not checked), part_warnings. Parts that only touch
-    are not reported; references are not checked. Prefer check (print and overlaps in one call)."""
+    """Find the part pairs that share volume in the built pose (placements, then joints; joints tries another pose
+    for this call), with every field.
+    Use for overlaps alone or the shared-volume bbox of a pair. Not for the usual ready check (use check: print
+    and overlaps in one call) or a gap between two parts (use measure).
+    pairs: pairs sharing more than 0.001 mm³, largest first, each {parts, volume_mm3, bbox}; also pairs_total,
+    pairs_tested, failed ({parts, message}: not checked), part_warnings. Parts that only touch are not reported;
+    references are not checked.
+    Does not change the file. Runs the model's Python with your permissions (timeout default 60 s); first
+    records an outside edit as a step."""
     try:
         parts = _pair_parts(parts)
     except ModelError as e:
@@ -773,12 +881,17 @@ async def check_interference(path: ModelPath, params: Params = None,
     return _reply(out)
 
 
-@mcp.tool()
+@tool
 async def bom(path: ModelPath, params: Params = None, timeout: Timeout = DEFAULT_TIMEOUT,
               expect_revision: Revision = None, joints: Joints = None) -> CallToolResult:
-    """Bill of materials (spec 013): parts grouped into lines by kind, name (PART_INFO label, else the standard part
-    name, else the part name) and material. Each line: item, name, kind (printed or bought), qty, material, parts,
-    mass_each_g, mass_g, note. Also mass_total_g and mass_unknown. Printed masses are solid (100 % infill)."""
+    """Build the model and list its bill of materials: parts grouped into lines by kind, name and material.
+    Use to tell the user what to print and what to buy. Not for center of mass or inertia (use mass_properties),
+    a CSV file (use export with format bom_csv) or the catalog (use list_standard_parts).
+    Each line: item, name, kind (printed or bought), qty, material, parts, mass_each_g, mass_g, note; also
+    mass_total_g and mass_unknown. mass_g comes from PART_INFO or the catalog, else the solid volume (100 %
+    infill).
+    Does not change the file. Runs the model's Python with your permissions (timeout default 60 s); first
+    records an outside edit as a step."""
     out = await _run(path, params, timeout, expect_revision, "build", {}, joints=joints)
     if "error" not in out:
         out = {"lines": out.pop("bom"), **{k: out[k] for k in ("mass_total_g", "mass_unknown", "revision", "params",
@@ -786,14 +899,20 @@ async def bom(path: ModelPath, params: Params = None, timeout: Timeout = DEFAULT
     return _reply(out)
 
 
-@mcp.tool()
+@tool
 async def inspect(path: ModelPath,
                   expr: Annotated[str, Field(description="Python expression; `parts` (name -> shape) and all of "
                                                          "build123d are in scope")],
                   params: Params = None, timeout: Timeout = DEFAULT_TIMEOUT,
                   expect_revision: Revision = None, joints: Joints = None) -> CallToolResult:
-    """Evaluate a Python expression against the built parts and return its JSON value (`repr` text if it is not
-    JSON). Example: [e.radius for e in parts["body"].edges().filter_by(GeomType.CIRCLE)]"""
+    """Build the model and evaluate one Python expression with parts (name -> shape) and all of build123d in scope;
+    return its JSON value (repr text if it is not JSON).
+    Use to read a value no other tool returns, e.g. hole radii: [e.radius for e in
+    parts["body"].edges().filter_by(GeomType.CIRCLE)]. Not for bbox, volume or a gap (use measure), or to change
+    the model (edit the file or use set_params).
+    The expression is your own Python: it runs with your permissions and can write. Runs the model's Python with
+    your permissions (timeout default 60 s); first records an outside edit as a step.
+    Errors: {code, message, line?}, e.g. inspect (the expression failed), too_large."""
     return _reply(await _run(path, params, timeout, expect_revision, "inspect", {"expr": expr}, joints=joints))
 
 
@@ -810,7 +929,7 @@ def _out_dir(model: Path, out_dir: str | None) -> Path:
     return p
 
 
-@mcp.tool()
+@tool
 async def export(path: ModelPath, format: Annotated[str, Field(description="stl, 3mf or step")],
                  params: Params = None,
                  part: Annotated[str | None, Field(description="Only this part (default: one file per part)")] = None,
@@ -819,9 +938,14 @@ async def export(path: ModelPath, format: Annotated[str, Field(description="stl,
                  timeout: Timeout = DEFAULT_TIMEOUT, expect_revision: Revision = None, joints: Joints = None,
                  pose: Annotated[str, Field(description='"file": the effective joint values (default); '
                                                         '"zero": every joint at 0')] = "file") -> CallToolResult:
-    """Export parts to STL, 3MF or STEP (mm), each part in its own file in the joint pose.
-    Files are named <model>_<part>.<ext>. Returns absolute paths. format "bom_csv" writes the bill of materials
-    (spec 013) as <model>_bom.csv instead."""
+    """Write parts to STL, 3MF or STEP (mm) for the user: one file per part, <model>_<part>.<ext>, in the joint
+    pose (pose="zero": every joint at 0), in <model dir>/exports/ or out_dir. format "bom_csv" writes the bill
+    of materials as <model>_bom.csv.
+    Use when the user wants files. Not for printing now (use send_to_slicer: one 3MF of the printed parts, opens
+    the slicer).
+    Replaces earlier files of the same name; does not change the model file and starts no slicer. Runs the
+    model's Python with your permissions (timeout default 60 s); first records an outside edit as a step.
+    Returns paths (absolute); errors: {code, message}, e.g. export, part."""
     fmt = format.lower()
     if fmt not in ("stl", "3mf", "step", "bom_csv"):
         return _error("params", f"format must be stl, 3mf, step or bom_csv, got {format!r}")
@@ -854,12 +978,14 @@ async def _export_bom(model: Path, target: Path, params, part, timeout, expect_r
     return _reply({"paths": [str(path)], **{k: out[k] for k in ("revision", "params", "log") if k in out}})
 
 
-@mcp.tool()
+@tool
 async def list_standard_parts() -> CallToolResult:
-    """Standard bought parts for model files (spec 007): per InstaCAD part (servo("SG90"), servo("MG996R"),
-    stepper("NEMA17", length=40)) its kind, key sizes (mm) with the source or Unverified, frame, holes and an example;
-    and the bd_warehouse modules and classes (gears, threads, fasteners, bearings) with one example each.
-    Mark a bd_warehouse part as bought with instacad.parts.standard(shape, name). Works without build123d."""
+    """List the bought parts InstaCAD can model. Returns per part (servo("SG90"), servo("MG996R"),
+    stepper("NEMA17", length=40)): kind, key sizes (mm, with source or Unverified), frame, holes and an example;
+    and the bd_warehouse modules (gears, threads, fasteners, bearings) with one example each.
+    Use before you model a servo, motor, screw or bearing. Not for the parts of this model (use bom).
+    Mark a bd_warehouse part as bought with instacad.parts.standard(shape, name). Reads bundled data only: no
+    model, no build, changes nothing."""
     from instacad import parts_catalog as cat  # plain data: no build123d import
 
     parts = []
@@ -879,9 +1005,14 @@ async def list_standard_parts() -> CallToolResult:
                           structured_content=out, is_error=False)
 
 
-@mcp.tool()
+@tool
 async def doctor(timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
-    """Check the InstaCAD environment: versions and per-check status ok, warn or fail, with a suggested fix."""
+    """Check the InstaCAD environment: Python and package versions, the CAD import in a fresh worker, the viewer
+    and the server's isolation. Returns {status, checks [{name, status (ok, warn or fail), detail, fix?}],
+    versions}.
+    Use when a tool fails with worker_died, viewer or an import error, or after a new install. Not for checking
+    a model (use check).
+    Starts one worker process for the check (timeout default 60 s); changes no project file."""
     try:
         check_timeout(timeout)
     except ModelError as e:
@@ -1040,7 +1171,7 @@ async def import_into(path, file, name=None, mode="auto", timeout=DEFAULT_TIMEOU
     return out
 
 
-@mcp.tool()
+@tool
 async def import_file(path: ModelPath,
                       file: Annotated[str, Field(description="A .step, .stp or .stl file on a local disk (max 200 MB)")],
                       name: Annotated[str | None, Field(description="Name in imports/ and REFERENCES "
@@ -1048,10 +1179,15 @@ async def import_file(path: ModelPath,
                       mode: Annotated[str, Field(description='"auto" (STEP: solid, STL: reference), "solid" or '
                                                              '"reference"')] = "auto",
                       timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
-    """Copy a STEP or STL file into <model dir>/imports/ (never over an existing file) after the worker reads it.
-    solid: use step("imports/x.step") or mesh("imports/x.stl") in build (from instacad.model). reference: InstaCAD
-    adds a REFERENCES entry (shown gray in the viewer, never exported or printed) and rebuilds; ref("x") gives it
-    as a placed solid, e.g. to subtract. Returns {imported, kind, solids or triangles, closed, bbox, snippet}."""
+    """Copy a STEP or STL file into <model dir>/imports/ after the worker reads it (never over an existing file; a
+    second import gets a new name).
+    Use to bring a supplier's part in. Not for placing a reference (use set_reference) or a catalog part (use
+    list_standard_parts).
+    solid (STEP by default): only the copy (and a step for an outside edit); use step("imports/x.step") or
+    mesh("imports/x.stl") from instacad.model in build(). reference (STL by default): also adds a REFERENCES
+    entry (shown gray, never exported or printed), records a history step and rebuilds; ref("x") (closed meshes
+    only) gives it as a placed solid, e.g. to subtract. A failed rebuild keeps the copy and the entry.
+    Returns {imported, kind, solids or triangles, closed, bbox, snippet}; errors: {code, message}, e.g. path."""
     return await _build_reply(detail, lambda: import_into(path, file, name, mode, timeout))
 
 
@@ -1068,12 +1204,17 @@ async def write_reference(path, name, move=None, rotate=None, scale=None, author
                                    note or label, retry=True), guard, timeout, source)
 
 
-@mcp.tool()
+@tool
 async def set_reference(path: ModelPath, name: Annotated[str, Field(description="Reference name in REFERENCES")],
                         move: Vec3 = None, rotate: Vec3 = None, scale: Vec3 = None, note: Note = None,
                         timeout: Timeout = DEFAULT_TIMEOUT, detail: Detail = "compact") -> CallToolResult:
-    """Place a reference like set_placement places a part (move mm, rotate degrees X then Y then Z about its bbox
-    center, scale). Writes only that REFERENCES entry, records a history step, rebuilds and shows it."""
+    """Move, rotate or scale an imported reference (REFERENCES) as set_placement does for a part, record a history
+    step, rebuild and show it.
+    Use to line up a reference (a motor, a board) with the parts. Not for a part (use set_placement); to bring a
+    file in, use import_file.
+    move in mm, rotate in degrees X then Y then Z about its bbox center, scale about that center. Writes only
+    that entry; the earlier file stays in history (undo). Each call rebuilds and publishes.
+    Returns the run_model result plus head; errors: {code, message}."""
     return await _build_reply(detail, lambda: write_reference(path, name, move, rotate, scale, "agent", note,
                                                               timeout=timeout))
 
@@ -1094,13 +1235,17 @@ def _bed(model: Path, bed) -> tuple[list, list]:
         raise ModelError("params", str(e)) from None
 
 
-@mcp.tool()
+@tool
 async def check_printable(path: ModelPath, params: Params = None,
                           part: Annotated[str | None, Field(description="Only this part (default all)")] = None,
                           bed: Bed = None, timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
-    """Print checks in the zero pose (placements apply, joints do not): per part printed (false for bought parts:
-    PART_INFO kind bought, or a standard part with no kind), valid, closed, solids, size, volume, fits_bed (yes, rotated or no); ok and plain messages.
-    Prefer check (print and overlaps in one call)."""
+    """Run only the print checks, in the zero pose (placements apply, joints do not), with every field: per part
+    printed (false for bought parts), valid, closed, solids, size, volume, fits_bed (yes, rotated or no); ok and
+    plain messages.
+    Use for one part (part) or the print half alone. Not for the usual ready check (use check: print and
+    overlaps in one call).
+    bed overrides .instacad/printer.json for this call. Does not change the file. Runs the model's Python with
+    your permissions (timeout default 60 s); first records an outside edit as a step."""
     model = Path(path).resolve()
     try:
         b, warnings = _bed(model, bed)
@@ -1112,17 +1257,21 @@ async def check_printable(path: ModelPath, params: Params = None,
     return _reply(out)
 
 
-@mcp.tool()
+@tool
 async def check(path: ModelPath, params: Params = None, joints: Joints = None,
                 parts: Annotated[Any, Field(description="Overlaps: only pairs with at least one of these parts "
                                                         "(default all pairs)")] = None,
                 bed: Bed = None, expect_revision: Revision = None, timeout: Timeout = DEFAULT_TIMEOUT,
                 detail: Detail = "compact") -> CallToolResult:
-    """Is it ready? Print checks (zero pose: placements apply, joints do not; bought parts are skipped) and the
-    overlap check (the built pose; joints tries another) in one call. Compact: problems (plain sentences, empty
-    when none), print {ok, bed, not_printed}, overlaps {pairs [{parts, volume_mm3}], pairs_tested, failed,
-    part_warnings}, revision, params, joints, warnings. detail="full": print and overlaps as check_printable and
-    check_interference give them."""
+    """Run the print checks and the overlap check in one call.
+    Use before you tell the user it is ready, fits or prints, and when a build's problems say the overlap check
+    was skipped or incomplete. Not for sizes (use measure); for one half with every field, use check_printable
+    or check_interference, or detail="full" here.
+    Print: zero pose (placements apply, joints do not), bought parts skipped, bed from .instacad/printer.json or
+    bed. Overlaps: the built pose; joints tries another pose for this call; parts limits the overlap pairs only.
+    Compact: problems (plain sentences, empty when none), print {ok, bed, not_printed}, overlaps {pairs,
+    pairs_tested, failed, part_warnings}. Does not change the file. Runs the model's Python with your
+    permissions (timeout default 60 s); first records an outside edit as a step."""
     bad = _detail_error(detail)
     if bad:
         return _reply(bad)
@@ -1188,14 +1337,19 @@ async def send_to_slicer_run(path, params=None, parts=None, expect_revision=None
     return out
 
 
-@mcp.tool()
+@tool
 async def send_to_slicer(path: ModelPath, params: Params = None,
                          parts: Annotated[list[str] | None, Field(description="Printed parts to send (default all "
                                                                               "printed parts)")] = None,
                          expect_revision: Revision = None, timeout: Timeout = DEFAULT_TIMEOUT) -> CallToolResult:
-    """Export the printed parts (not bought parts: PART_INFO kind, else standard parts) in the zero pose to one 3MF, <model dir>/exports/<model>.3mf
-    (one object per part, lowest point at Z = 0), then open it in the slicer (INSTACAD_SLICER, printer.json slicer,
-    a known install, else the default app). Returns path, slicer, checks, warnings."""
+    """Write the printed parts (bought parts left out) in the zero pose to one 3MF, <model dir>/exports/<model>.3mf
+    (one object per part, lowest point at Z = 0), then open it in the slicer (printer.json, a known install,
+    else the default app).
+    Use only when the user asks to print. Not for files only (use export) or the check alone (use check).
+    Replaces that 3MF, then starts another program; print-check warnings do not stop it, and a failed launch
+    keeps the file. Runs the model's Python with your permissions (timeout default 60 s); first records an
+    outside edit as a step.
+    Returns path, slicer, checks, warnings, message; errors: {code, message}, e.g. params (nothing to print)."""
     return _reply(await send_to_slicer_run(path, params, parts, expect_revision, timeout))
 
 

@@ -195,7 +195,7 @@ def test_problems_incomplete_and_skipped():
     assert overlaps["part_warnings"][0] in problems
     skipped = "250 part pairs to test; ask the agent to run check_interference"  # worker.scene_interference
     problems, summary = server.problems_of(None, {"skipped": skipped})
-    assert summary == {"overlaps": {"skipped": skipped}} and problems == [f"overlap check skipped: {skipped} (call check)"]
+    assert summary == {"overlaps": {"skipped": skipped}} and problems == ["overlap check skipped (250 part pairs to test): call check"]
 
 
 async def test_print_sentences_in_compact(tmp_path):

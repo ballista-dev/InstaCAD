@@ -1,6 +1,6 @@
 # 051: Tool descriptions and annotations (Glama TDQS tier A)
 
-**Status:** Critiqued (Codex: 2 High, 5 Medium, 2 Low; review in the private notes) · **Owner approval:** none yet · **Gates needed:** G-push (release to `main`), G-plugin (the skill
+**Status:** Critiqued (Codex: 2 High, 5 Medium, 2 Low; review in the private notes) · Approved 2026-12-12 (owner: "Approve") · **Gates needed:** G-push (release to `main`), G-plugin (the skill
 text changes; installing the new plugin); G-install and G-net for the TDQS scorer (given 2026-12-12)
 **Related:** 050 (Docker image for Glama), 031 (`check`, compact results), plan row 047 (skill v2, removes
 `check_printable` and `check_interference`). Research notes are private.
@@ -44,7 +44,7 @@ coherence 3.75, overall 3.47. `check` (0.3.0) is not scored yet.
 | R4 | Every description gives the result: its fields with units, or "the `run_model` result" plus the extra fields; and the error form `{code, message, line?}` with the codes that tool adds (for example `stale_revision`, `history`, `part`) | [Prop] | unit | — |
 | R5 | Every tool declares `ToolAnnotations` with all four hints, with the values of the table "Annotations". Each tool also gets a `title` (2 to 4 words) | [Prop] | unit | — |
 | R6 | No description contradicts its annotations. A tool with `readOnlyHint: true` writes no file and starts no program; a test proves it for each such tool | [Prop] | unit | — |
-| R7 | The UTF-8 size of the `tools/list` result (`json.dumps` of the tools as `python -m instacad.server` returns them over stdio, `separators=(",", ":")`) grows by at most 35 % over the base commit `b5ac5ec` (the number is written into this spec in T1), and no description is longer than 900 characters; a test asserts both | [Prop] | unit | — |
+| R7 | The UTF-8 size of the `tools/list` result (`json.dumps` of the tools as `python -m instacad.server` returns them over stdio, `separators=(",", ":")`) grows by at most 35 % over the base commit `b5ac5ec` (the number is written into this spec in T1: 32 169 bytes, so the limit is 43 428), and no description is longer than 900 characters; a test asserts both | [Prop] | unit | — |
 | R8 | Where an argument changes the result in a way the schema does not say, the description says it in one clause: `params` and `joints` are one-call trials and do not change the file; `expect_revision`; `other_part` needs `part` | [Prop] | unit | — |
 | R9 | `plugin/skills/instacad/SKILL.md`, the tool table in `docs/MODEL_FORMAT.md` and the server `instructions` agree with the new boundaries (same sibling for the same job). No tool name changes. The public plugin copy is rebuilt with the release (`docs/RELEASING.md` steps 1-2) | [Prop] | unit (plugin build), harness | G-plugin |
 | R11 | Usage lines follow the code, not a rough split (critique 3-5): `check` says which half uses which pose (print: zero pose; overlaps: the given `joints`) and that `parts` filters overlaps only; a skipped or incomplete overlap check in a build result points to `check`; `check_printable` / `check_interference` are for one half alone; `open_viewer` keeps spec 010's first-build cue (show `viewer.url` from the build result; call `open_viewer()` only when there is no URL; `open_viewer(path)` rebuilds); `export` (one file per part, any format, no program started) vs `send_to_slicer` (one 3MF of the printed parts in the zero pose, starts the slicer: only when the user asks to print); `measure` answers sizes, distances and per-part mass when known; `mass_properties` the assembly mass, center and inertia; `get_selection`: check `stale` and pass the revision on | [Prop] | unit, harness | — |
@@ -153,7 +153,8 @@ model file may do.
 |---|---|---|---|---|---|
 | `get_selection`, `list_standard_parts` | true | false | true | false | Read server state or bundled data; `get_selection` also notes the client's name for the viewer (in memory) |
 | `doctor` | false | false | true | false | Starts a fresh worker process (and its temporary log) to check the CAD import; changes no project file (critique 2) |
-| `measure`, `inspect`, `mass_properties`, `bom`, `check`, `check_printable`, `check_interference`, `render_image`, `history` | false | false | true | false | Never change the model file; may add one history step for an outside edit. `inspect` runs the given expression as Python |
+| `measure`, `mass_properties`, `bom`, `check`, `check_printable`, `check_interference`, `render_image`, `history` | false | false | true | false | Never change the model file; may add one history step for an outside edit. `inspect` runs the given expression as Python |
+| `inspect` | false | true | false | true | The expression is the caller's own Python: it can write or reach other systems, so not idempotent and open-world (A1, 2026-12-12: the scorer flagged the earlier values as a contradiction) |
 | `run_model`, `open_viewer` | false | false | false | false | As above, and each build publishes a new viewer scene: a repeat bumps the generation and makes the user's pick stale (critique 1). `open_viewer` with no path only returns the URL |
 | `set_params`, `set_placement`, `set_joints`, `set_reference` | false | false | false | false | Overwrite values in the model file, but the earlier file stays in history (`undo` brings it back); the same values again add no step ([Code] `instacad/history.py:403`), but they rebuild and republish (stale pick), so not idempotent (critique 1). `destructiveHint: false` is the owner's choice (2026-12-12) |
 | `undo`, `redo` | false | false | false | false | Overwrite the model file with another step; an unrecorded change is recorded first; no step is deleted. A second call moves again |
@@ -215,9 +216,13 @@ release date, is recorded as evidence (it is not a second gate; Glama's formula 
 |---|---|---|
 | unit | `uv run pytest` (full suite, alone); new `tests/test_tool_definitions.py`; `tests/test_mcp_session.py` and `tests/test_package.py` (inventory unchanged); `tests/test_plugins.py` | R1–R9 |
 | CI | the `tests` and `docker` workflows on the pushed commit (the Docker smoke reads the tool inventory) | inventory, R5 over the image |
-| harness | One Claude Code or Codex session with the new build, before and after: the tools list loads; three fixed tasks on a jointed model: "how heavy is it, and does it fit the bed?" (expects `mass_properties` and `check`, print in the zero pose), "save it as one 3MF for later" (expects `export`, not `send_to_slicer`), "show me what you built" (expects the build's `viewer.url`, no second build); record tool calls and the session's tokens | assumption 3, R2, R9, R11 |
+| harness | One Claude Code or Codex session with the new build, before and after: the tools list loads; three fixed tasks on a jointed model: "how heavy is it, and does it fit the bed?" (expects `mass_properties` and `check`, print in the zero pose), "save it as a 3MF for later" on a one-part model (expects `export`, not `send_to_slicer`; code review 2), "show me what you built" (expects the build's `viewer.url`, no second build); record tool calls and the session's tokens | assumption 3, R2, R9, R11 |
 | Glama | Read the listing and tool pages after the re-score; save them in the private notes | R10 |
 
 ## Approval record
 
-<none yet>
+2026-12-12 — the owner approved the spec as critiqued ("Approve"), with the annotation values corrected after the
+critique (idempotence for building tools and `restore`; `doctor` not read-only). G-install and G-net for the TDQS
+scorer given 2026-12-12; G-push and G-plugin asked at release.
+
+Amendments: A1 (`amendment-A1.md`, 2026-12-12, `inspect` destructive true, idempotent false, open-world true): waiting for the owner.

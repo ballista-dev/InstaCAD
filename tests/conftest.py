@@ -22,7 +22,8 @@ atexit.register(shutil.rmtree, COPIES, True)
 # Spec 034 R1: the fast tier (`pytest -m fast`): every test of these modules (no worker process), plus the tests named
 # in fast_required.txt (what differs between Windows, Linux and macOS).
 FAST_MODULES = {"test_rewrite.py", "test_params.py", "test_joints_math.py", "test_printing.py", "test_history.py",
-                "test_package.py", "test_fast_tier.py"}
+                "test_package.py", "test_fast_tier.py",
+                "test_tool_definitions.py"}
 FAST_REQUIRED = Path(__file__).with_name("fast_required.txt")
 
 

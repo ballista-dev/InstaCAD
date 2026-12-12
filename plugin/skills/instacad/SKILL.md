@@ -37,7 +37,8 @@ history of every change.
    - `highlight=["arm", {"part": "base", "face": 3}]` draws parts or faces in magenta.
    - `style="hidden"` (hidden edges dashed) or `"wireframe"`. `transparent` and `highlight` need the default
      `style="shaded"`.
-4. `measure(path, part=…)` or `inspect(path, expr=…)` for the exact sizes the user asked for.
+4. `measure(path, part=…)` for the sizes, gaps and part masses the user asked for; `inspect(path, expr=…)` for a
+   value no tool returns (hole radii, face normals).
 5. Fix and repeat until the numbers are right. Then tell the user what you checked.
 6. `export(path, format="stl" | "3mf" | "step")` writes one file per part to `<model folder>/exports/`.
 7. For an assembly, `bom(path)` gives the parts list (printed and bought, quantity, mass) and `mass_total_g`. Give
@@ -185,7 +186,8 @@ not exported or printed; `ref("name")` gives it as a solid for a boolean (for ex
   edges are a hole in the surface; edges shared by more than two faces are shapes that meet only along a line or at
   a point (make them overlap into one volume, or leave a gap).
 - `check_printable(path)` and `check_interference(path)` give the two halves of `check` alone, with every field.
-- `send_to_slicer(path)` exports the printed parts to one 3MF and opens it in the user's slicer.
+- `send_to_slicer(path)` exports the printed parts (zero pose) to one 3MF and opens it in the user's slicer. Use it
+  only when the user asks to print; for files, use `export`.
 
 ## When something fails
 
