@@ -35,6 +35,13 @@ Worked around: `.env` was not git-ignored when the owner added `GLAMA_KEY`; fixe
 commit (the key was never committed).
 Hindsight: measure the description budget first; the 35 % size limit shaped every later fix.
 
+## Glama after the release (R10)
+
+Glama re-scores only on a new Glama release: Admin → Dockerfile → Build & Release at head `273df69` (Glama release
+0.2.2, test passed 2026-12-12 18:48), then the TDQS queue. Listing, read 2026-12-12: **TDQS A, 4.4/5.0, "Scored
+2026-12-12 19:00 across 24 tools"**, every tool A; Disambiguation 5, Naming 4, Tool Count 4, Completeness 5 (were 4,
+4, 3, 4). Go/no-go met (A, >= 3.6, no tool under 3.5). Codex's estimate (about 3.9) was low by about 0.5.
+
 ## Handoff
 - Branch and head: main dce6b0d + uncommitted 051 change (committed next)
 - Done: T1-T5; lint; scores; fast tier; two review rounds

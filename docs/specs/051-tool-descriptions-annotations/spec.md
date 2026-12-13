@@ -1,6 +1,6 @@
 # 051: Tool descriptions and annotations (Glama TDQS tier A)
 
-**Status:** Critiqued (Codex: 2 High, 5 Medium, 2 Low; review in the private notes) · Approved 2026-12-12 (owner: "Approve") · **Gates needed:** G-push (release to `main`), G-plugin (the skill
+**Status:** Verified (unit, CI, Glama) 2026-12-12: Glama TDQS **A, 4.4/5.0** across 24 tools, every tool A (was B, 3.4); harness tasks open · Approved 2026-12-12 (owner: "Approve") · **Gates needed:** G-push (release to `main`), G-plugin (the skill
 text changes; installing the new plugin); G-install and G-net for the TDQS scorer (given 2026-12-12)
 **Related:** 050 (Docker image for Glama), 031 (`check`, compact results), plan row 047 (skill v2, removes
 `check_printable` and `check_interference`). Research notes are private.
