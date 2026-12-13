@@ -1,5 +1,7 @@
 # InstaCAD
 
+[![ballista-dev/InstaCAD MCP server](https://glama.ai/mcp/servers/ballista-dev/InstaCAD/badges/score.svg)](https://glama.ai/mcp/servers/ballista-dev/InstaCAD)
+
 An AI-native mini-CAD. You ask your agent (Claude Code or Codex) for a part. The agent writes a
 [build123d](https://build123d.readthedocs.io/) model through the InstaCAD MCP server, checks it, and shows it in a 3D
 viewer on your machine. You point at a face, drag a slider or move a part, and the agent sees what you did.
